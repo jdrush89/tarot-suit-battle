@@ -1,12 +1,15 @@
-import { TarotCard as TarotCardType, Suit, calculatePileScore } from '@/lib/tarot';
-import { TarotCard, CardBack } from './TarotCard';
+import { MinorArcanaCard, Suit, calculatePileScore, isPileProtected, isSuitBlocked, GameState } from '@/lib/tarot';
+import { TarotCard } from './TarotCard';
 import { cn } from '@/lib/utils';
+import { Shield, Prohibit } from '@phosphor-icons/react';
 
 interface SuitPileProps {
   suit: Suit;
-  player1Cards: TarotCardType[];
-  player2Cards: TarotCardType[];
+  player1Cards: MinorArcanaCard[];
+  player2Cards: MinorArcanaCard[];
   currentPlayer: 1 | 2;
+  gameState: GameState;
+  targetToWin: number;
 }
 
 const suitInfo: Record<Suit, { symbol: string; color: string }> = {
@@ -16,22 +19,41 @@ const suitInfo: Record<Suit, { symbol: string; color: string }> = {
   Swords: { symbol: '⚔️', color: 'text-[oklch(0.5_0.1_220)]' },
 };
 
-export function SuitPile({ suit, player1Cards, player2Cards, currentPlayer }: SuitPileProps) {
+export function SuitPile({ suit, player1Cards, player2Cards, gameState, targetToWin }: SuitPileProps) {
   const { symbol, color } = suitInfo[suit];
   const p1Score = calculatePileScore(player1Cards);
   const p2Score = calculatePileScore(player2Cards);
   const difference = Math.abs(p1Score - p2Score);
   const leader = p1Score > p2Score ? 1 : p2Score > p1Score ? 2 : null;
   
+  const p1Protected = isPileProtected(gameState, suit, 1);
+  const p2Protected = isPileProtected(gameState, suit, 2);
+  const suitBlocked = isSuitBlocked(gameState, suit);
+  
   return (
-    <div className="flex flex-col items-center gap-2 rounded-xl border border-border bg-secondary/30 p-3">
+    <div className={cn(
+      "flex flex-col items-center gap-2 rounded-xl border border-border bg-secondary/30 p-3 relative",
+      suitBlocked && "opacity-60 border-destructive"
+    )}>
+      {suitBlocked && (
+        <div className="absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full p-1">
+          <Prohibit size={16} weight="bold" />
+        </div>
+      )}
+      
       <div className={cn('flex items-center gap-2 font-display text-lg', color)}>
         <span>{symbol}</span>
         <span>{suit}</span>
+        {suitBlocked && (
+          <span className="text-xs text-destructive">({gameState.blockedSuit?.turnsRemaining})</span>
+        )}
       </div>
       
       <div className="flex w-full items-center justify-between gap-4">
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex flex-col items-center gap-1 relative">
+          {p1Protected && (
+            <Shield size={16} className="absolute -top-1 -right-1 text-accent" weight="fill" />
+          )}
           <span className="text-xs text-muted-foreground">P1</span>
           <div className={cn(
             'rounded-md px-3 py-1 font-bold text-lg',
@@ -45,13 +67,17 @@ export function SuitPile({ suit, player1Cards, player2Cards, currentPlayer }: Su
           <span className="text-xs text-muted-foreground">Diff</span>
           <span className={cn(
             'font-bold',
-            difference === 21 ? 'text-accent text-xl' : 'text-foreground'
+            difference === targetToWin ? 'text-accent text-xl' : 'text-foreground'
           )}>
             {difference}
           </span>
+          <span className="text-[10px] text-muted-foreground">/ {targetToWin}</span>
         </div>
         
-        <div className="flex flex-col items-center gap-1">
+        <div className="flex flex-col items-center gap-1 relative">
+          {p2Protected && (
+            <Shield size={16} className="absolute -top-1 -left-1 text-accent" weight="fill" />
+          )}
           <span className="text-xs text-muted-foreground">P2</span>
           <div className={cn(
             'rounded-md px-3 py-1 font-bold text-lg',

@@ -1,6 +1,7 @@
-import { TarotCard as TarotCardType, getCardDisplayName } from '@/lib/tarot';
+import { TarotCard as TarotCardType, MinorArcanaCard, getCardDisplayName, isCourtCard, MAJOR_ARCANA_EFFECTS } from '@/lib/tarot';
 import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
+import { ArrowsClockwise, Minus, Plus, Shield } from '@phosphor-icons/react';
 
 interface TarotCardProps {
   card: TarotCardType;
@@ -8,6 +9,8 @@ interface TarotCardProps {
   disabled?: boolean;
   selected?: boolean;
   small?: boolean;
+  showEffect?: boolean;
+  isProtecting?: boolean;
 }
 
 const suitColors: Record<string, string> = {
@@ -31,9 +34,24 @@ const suitSymbols: Record<string, string> = {
   Swords: '⚔️',
 };
 
-export function TarotCard({ card, onClick, disabled, selected, small }: TarotCardProps) {
+const courtSymbols: Record<string, string> = {
+  Daughter: '👸',
+  Son: '🤴',
+  Mother: '👑',
+  Father: '🤴',
+};
+
+function getMinorCardDisplay(card: MinorArcanaCard): string {
+  if (card.rank === 'Ace') return 'A';
+  if (isCourtCard(card)) return card.rank.charAt(0);
+  return card.rank;
+}
+
+export function TarotCard({ card, onClick, disabled, selected, small, showEffect, isProtecting }: TarotCardProps) {
   const isMajor = card.type === 'major';
-  const suit = card.type === 'minor' ? card.suit : null;
+  const suit = card.type === 'minor' ? (card.changedSuit || card.suit) : null;
+  const originalSuit = card.type === 'minor' ? card.suit : null;
+  const hasChangedSuit = card.type === 'minor' && card.changedSuit && card.changedSuit !== card.suit;
   
   return (
     <motion.button
@@ -43,7 +61,7 @@ export function TarotCard({ card, onClick, disabled, selected, small }: TarotCar
       whileTap={!disabled ? { scale: 0.98 } : undefined}
       className={cn(
         'relative flex flex-col items-center justify-between rounded-lg border-2 bg-card text-card-foreground shadow-lg transition-all',
-        small ? 'h-20 w-14 p-1' : 'h-32 w-24 p-2',
+        small ? 'h-20 w-14 p-1' : 'h-36 w-24 p-2',
         isMajor ? 'border-accent bg-gradient-to-b from-card to-accent/10' : suitColors[suit!],
         !isMajor && suitBgColors[suit!],
         selected && 'ring-2 ring-accent ring-offset-2 ring-offset-background',
@@ -53,14 +71,35 @@ export function TarotCard({ card, onClick, disabled, selected, small }: TarotCar
     >
       {card.type === 'minor' && (
         <>
-          <div className={cn('self-start font-bold', small ? 'text-xs' : 'text-sm')}>
-            {card.rank === 'Ace' ? 'A' : card.rank}
+          <div className={cn('self-start font-bold flex items-center gap-0.5', small ? 'text-xs' : 'text-sm')}>
+            {getMinorCardDisplay(card)}
+            {card.halved && <Minus size={small ? 8 : 10} className="text-destructive" />}
+            {card.doubled && <Plus size={small ? 8 : 10} className="text-accent" />}
           </div>
-          <div className={cn(small ? 'text-lg' : 'text-2xl')}>
-            {suitSymbols[card.suit]}
+          
+          <div className="flex flex-col items-center">
+            <div className={cn(small ? 'text-lg' : 'text-2xl')}>
+              {isCourtCard(card) ? courtSymbols[card.rank] : suitSymbols[suit!]}
+            </div>
+            {isCourtCard(card) && !small && (
+              <div className="text-[10px] text-muted-foreground">{card.rank}</div>
+            )}
+            {hasChangedSuit && !small && (
+              <div className="text-[10px] text-accent flex items-center gap-0.5">
+                <ArrowsClockwise size={10} />
+                {suitSymbols[originalSuit!]}→{suitSymbols[suit!]}
+              </div>
+            )}
           </div>
+          
+          {isProtecting && (
+            <div className="absolute top-1 right-1">
+              <Shield size={small ? 10 : 14} className="text-accent" weight="fill" />
+            </div>
+          )}
+          
           <div className={cn('self-end font-bold rotate-180', small ? 'text-xs' : 'text-sm')}>
-            {card.rank === 'Ace' ? 'A' : card.rank}
+            {getMinorCardDisplay(card)}
           </div>
         </>
       )}
@@ -72,6 +111,11 @@ export function TarotCard({ card, onClick, disabled, selected, small }: TarotCar
           <div className={cn('text-center font-display leading-tight', small ? 'text-[8px]' : 'text-xs')}>
             {card.name}
           </div>
+          {showEffect && !small && (
+            <div className="text-[8px] text-muted-foreground text-center leading-tight mt-1">
+              {MAJOR_ARCANA_EFFECTS[card.number]}
+            </div>
+          )}
           <div className={cn('font-bold text-accent rotate-180', small ? 'text-xs' : 'text-sm')}>
             {card.number}
           </div>
@@ -86,7 +130,7 @@ export function CardBack({ small }: { small?: boolean }) {
     <div
       className={cn(
         'flex items-center justify-center rounded-lg border-2 border-primary bg-gradient-to-br from-primary to-primary/70 shadow-lg',
-        small ? 'h-20 w-14' : 'h-32 w-24'
+        small ? 'h-20 w-14' : 'h-36 w-24'
       )}
     >
       <div className="text-primary-foreground font-display text-lg">✧</div>

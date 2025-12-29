@@ -7,17 +7,30 @@ import {
   GameState,
   TarotCard as TarotCardType,
   MinorArcanaCard,
+  MajorArcanaCard,
   Suit,
   createInitialState,
   drawCard,
+  drawMultipleCards,
   checkWinCondition,
   hasMinorCard,
-  getMinorCards,
   isMinorArcana,
+  isMajorArcana,
   getCardDisplayName,
+  areMajorArcanaBlocked,
+  isSuitBlocked,
+  isPileProtected,
+  getAllCardsInPlay,
+  getSuitsWhereOpponentLeads,
+  hasMagicianInHand,
+  calculatePileScore,
+  shuffle,
+  ALL_SUITS,
+  getEffectiveSuit,
 } from '@/lib/tarot';
 import { cn } from '@/lib/utils';
-import { ArrowClockwise, Play, HandPalm } from '@phosphor-icons/react';
+import { ArrowClockwise, Play, HandPalm, Eye, X, Check, Lightning } from '@phosphor-icons/react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
 const SUITS: Suit[] = ['Cups', 'Wands', 'Pentacles', 'Swords'];
 
@@ -25,10 +38,55 @@ export function TarotGame() {
   const [gameState, setGameState] = useState<GameState>(createInitialState);
   const [selectedCard, setSelectedCard] = useState<TarotCardType | null>(null);
   const [message, setMessage] = useState<string>('Select a suit card for the opening round');
+  const [selectedForDiscard, setSelectedForDiscard] = useState<Set<string>>(new Set());
+  const [showOpponentHand, setShowOpponentHand] = useState(false);
 
   const currentPlayerIndex = gameState.currentPlayer - 1;
   const currentPlayer = gameState.players[currentPlayerIndex];
   const otherPlayer = gameState.players[1 - currentPlayerIndex];
+
+  const advanceTurn = useCallback((state: GameState): GameState => {
+    let newState = { ...state };
+    
+    if (newState.blockedSuit && newState.blockedSuit.turnsRemaining > 0) {
+      newState.blockedSuit = {
+        ...newState.blockedSuit,
+        turnsRemaining: newState.blockedSuit.turnsRemaining - 1,
+      };
+      if (newState.blockedSuit.turnsRemaining === 0) {
+        newState.blockedSuit = undefined;
+      }
+    }
+    
+    if (newState.hermitTurnsRemaining > 0) {
+      newState.hermitTurnsRemaining = newState.hermitTurnsRemaining - 1;
+    }
+    
+    newState.currentPlayer = state.currentPlayer === 1 ? 2 : 1;
+    newState.lastPlayedMajor = undefined;
+    newState.canCancelWithMagician = false;
+    
+    return newState;
+  }, []);
+
+  const endTurnWithDraw = useCallback((state: GameState): GameState => {
+    const playerIdx = state.currentPlayer - 1;
+    const drawResult = drawCard(state);
+    let newState = drawResult.newState;
+    
+    if (drawResult.card) {
+      newState = {
+        ...newState,
+        players: [...newState.players] as [typeof newState.players[0], typeof newState.players[1]],
+      };
+      newState.players[playerIdx] = {
+        ...newState.players[playerIdx],
+        hand: [...newState.players[playerIdx].hand, drawResult.card],
+      };
+    }
+    
+    return advanceTurn(newState);
+  }, [advanceTurn]);
 
   const handleOpeningCardSelect = useCallback((card: TarotCardType) => {
     if (card.type !== 'minor') return;
@@ -60,7 +118,7 @@ export function TarotGame() {
         
         if (p1Card && p2Card && p1Card.type === 'minor' && p2Card.type === 'minor') {
           firstPlayer = p1Card.value >= p2Card.value ? 1 : 2;
-          setMessage(`${firstPlayer === 1 ? 'Player 1' : 'Player 2'} goes first! (Higher card: ${getCardDisplayName(firstPlayer === 1 ? p1Card : p2Card)})`);
+          setMessage(`${firstPlayer === 1 ? 'Player 1' : 'Player 2'} goes first!`);
         } else if (!p1Card) {
           firstPlayer = 1;
           setMessage('Player 1 goes first (no suit card)');
@@ -71,16 +129,18 @@ export function TarotGame() {
         
         if (p1Card && p1Card.type === 'minor') {
           newState.piles = { ...newState.piles };
-          newState.piles[p1Card.suit] = {
-            ...newState.piles[p1Card.suit],
-            player1: [...newState.piles[p1Card.suit].player1, p1Card],
+          const suit = getEffectiveSuit(p1Card);
+          newState.piles[suit] = {
+            ...newState.piles[suit],
+            player1: [...newState.piles[suit].player1, p1Card],
           };
         }
         if (p2Card && p2Card.type === 'minor') {
           newState.piles = { ...newState.piles };
-          newState.piles[p2Card.suit] = {
-            ...newState.piles[p2Card.suit],
-            player2: [...newState.piles[p2Card.suit].player2, p2Card],
+          const suit = getEffectiveSuit(p2Card);
+          newState.piles[suit] = {
+            ...newState.piles[suit],
+            player2: [...newState.piles[suit].player2, p2Card],
           };
         }
         
@@ -132,9 +192,10 @@ export function TarotGame() {
         
         if (p1Card && p1Card.type === 'minor') {
           newState.piles = { ...newState.piles };
-          newState.piles[p1Card.suit] = {
-            ...newState.piles[p1Card.suit],
-            player1: [...newState.piles[p1Card.suit].player1, p1Card],
+          const suit = getEffectiveSuit(p1Card);
+          newState.piles[suit] = {
+            ...newState.piles[suit],
+            player1: [...newState.piles[suit].player1, p1Card],
           };
         }
         
@@ -166,86 +227,696 @@ export function TarotGame() {
     });
   }, []);
 
+  const playMinorCard = useCallback((card: MinorArcanaCard, state: GameState, skipDraw = false): GameState => {
+    let newState = { ...state };
+    const playerIdx = state.currentPlayer - 1;
+    const playerKey = state.currentPlayer === 1 ? 'player1' : 'player2';
+    
+    const suit = getEffectiveSuit(card);
+    
+    if (isSuitBlocked(state, suit)) {
+      setMessage(`${suit} is blocked!`);
+      return state;
+    }
+    
+    newState.players = [...state.players] as [typeof state.players[0], typeof state.players[1]];
+    newState.players[playerIdx] = {
+      ...state.players[playerIdx],
+      hand: state.players[playerIdx].hand.filter(c => c.id !== card.id),
+    };
+    
+    newState.piles = { ...state.piles };
+    newState.piles[suit] = {
+      ...state.piles[suit],
+      [playerKey]: [...state.piles[suit][playerKey], card],
+    };
+    
+    if (card.rank === 'Mother') {
+      newState.protectedPiles = [
+        ...state.protectedPiles.filter(p => !(p.suit === suit && p.player === state.currentPlayer)),
+        { suit, player: state.currentPlayer },
+      ];
+    }
+    
+    if (card.rank === 'Daughter' && !card.daughterChoice) {
+      newState.pendingAction = { type: 'daughter_choice', card };
+      return newState;
+    }
+    
+    const winResult = checkWinCondition(newState);
+    if (winResult) {
+      newState.phase = 'gameOver';
+      newState.winner = winResult.winner;
+      newState.winningMessage = `Player ${winResult.winner} wins with exactly ${newState.targetToWin} more in ${winResult.suit}!`;
+      setMessage(newState.winningMessage);
+      return newState;
+    }
+    
+    if (!skipDraw) {
+      newState = endTurnWithDraw(newState);
+      setMessage(`Player ${newState.currentPlayer}'s turn`);
+    }
+    
+    return newState;
+  }, [endTurnWithDraw]);
+
+  const handleMajorArcana = useCallback((card: MajorArcanaCard, state: GameState): GameState => {
+    if (areMajorArcanaBlocked(state)) {
+      setMessage('Major Arcana are blocked by The Hermit!');
+      return state;
+    }
+    
+    let newState = { ...state };
+    const playerIdx = state.currentPlayer - 1;
+    const opponentIdx = 1 - playerIdx;
+    
+    newState.players = [...state.players] as [typeof state.players[0], typeof state.players[1]];
+    newState.players[playerIdx] = {
+      ...state.players[playerIdx],
+      hand: state.players[playerIdx].hand.filter(c => c.id !== card.id),
+    };
+    
+    newState.discard = [...state.discard, card];
+    newState.lastPlayedMajor = card;
+    
+    if (hasMagicianInHand(state.players[opponentIdx].hand)) {
+      newState.canCancelWithMagician = true;
+    }
+
+    switch (card.number) {
+      case 0: {
+        setMessage('The Fool: Select cards to discard, then confirm');
+        newState.pendingAction = { type: 'fool_discard' };
+        setSelectedForDiscard(new Set());
+        return newState;
+      }
+      
+      case 1: {
+        setMessage('The Magician can only cancel other Major Arcana');
+        return endTurnWithDraw(newState);
+      }
+      
+      case 2: {
+        setMessage('The High Priestess: Choose a suit to block');
+        newState.pendingAction = { type: 'high_priestess_suit' };
+        return newState;
+      }
+      
+      case 3: {
+        const drawResult = drawMultipleCards(newState, 2);
+        newState = drawResult.newState;
+        newState.players[playerIdx] = {
+          ...newState.players[playerIdx],
+          hand: [...newState.players[playerIdx].hand, ...drawResult.cards],
+        };
+        setMessage(`The Empress: Drew 2 cards`);
+        return endTurnWithDraw(newState);
+      }
+      
+      case 4: {
+        setMessage('The Emperor: Choose a suit pile to swap with opponent');
+        newState.pendingAction = { type: 'emperor_swap' };
+        return newState;
+      }
+      
+      case 5: {
+        const cardsInPlay = getAllCardsInPlay(newState);
+        if (cardsInPlay.length === 0) {
+          setMessage('No cards in play to halve');
+          return endTurnWithDraw(newState);
+        }
+        setMessage('The Hierophant: Choose a card to halve its value');
+        newState.pendingAction = { type: 'hierophant_halve' };
+        return newState;
+      }
+      
+      case 6: {
+        setMessage(`The Lovers: Viewing opponent's hand`);
+        setShowOpponentHand(true);
+        return endTurnWithDraw(newState);
+      }
+      
+      case 7: {
+        const opponentHandSize = state.players[opponentIdx].hand.length;
+        const myHandSize = newState.players[playerIdx].hand.length;
+        const cardsToDraw = Math.max(0, opponentHandSize + 1 - myHandSize);
+        
+        const drawResult = drawMultipleCards(newState, cardsToDraw);
+        newState = drawResult.newState;
+        newState.players[playerIdx] = {
+          ...newState.players[playerIdx],
+          hand: [...newState.players[playerIdx].hand, ...drawResult.cards],
+        };
+        setMessage(`The Chariot: Drew ${drawResult.cards.length} cards`);
+        return endTurnWithDraw(newState);
+      }
+      
+      case 8: {
+        setMessage('Strength: Play 2 more cards this turn');
+        newState.pendingAction = { type: 'strength_play', strengthPlaysRemaining: 2 };
+        return newState;
+      }
+      
+      case 9: {
+        newState.hermitTurnsRemaining = 4;
+        setMessage('The Hermit: Major Arcana blocked for 2 turns');
+        return endTurnWithDraw(newState);
+      }
+      
+      case 10: {
+        if (newState.deck.length === 0) {
+          setMessage('Wheel of Fortune: Deck is empty');
+          return endTurnWithDraw(newState);
+        }
+        const bottomCard = newState.deck[0];
+        newState.deck = newState.deck.slice(1);
+        
+        if (isMinorArcana(bottomCard)) {
+          newState = playMinorCard(bottomCard, newState, true);
+          setMessage(`Wheel of Fortune: Played ${getCardDisplayName(bottomCard)}`);
+        } else {
+          newState.players[playerIdx] = {
+            ...newState.players[playerIdx],
+            hand: [...newState.players[playerIdx].hand, bottomCard],
+          };
+          setMessage(`Wheel of Fortune: Added ${getCardDisplayName(bottomCard)} to hand`);
+        }
+        return endTurnWithDraw(newState);
+      }
+      
+      case 11: {
+        newState.players = [...newState.players] as [typeof newState.players[0], typeof newState.players[1]];
+        
+        for (let i = 0; i < 2; i++) {
+          const hand = newState.players[i].hand;
+          if (hand.length > 3) {
+            const toDiscard = hand.slice(3);
+            newState.discard = [...newState.discard, ...toDiscard];
+            newState.players[i] = {
+              ...newState.players[i],
+              hand: hand.slice(0, 3),
+            };
+          }
+        }
+        setMessage('Justice: Both players discard down to 3 cards');
+        return endTurnWithDraw(newState);
+      }
+      
+      case 12: {
+        const opponentHand = [...newState.players[opponentIdx].hand];
+        if (opponentHand.length >= 2) {
+          const shuffled = shuffle(opponentHand);
+          const discarded = shuffled.slice(0, 2);
+          const remaining = opponentHand.filter(c => !discarded.some(d => d.id === c.id));
+          
+          newState.discard = [...newState.discard, ...discarded];
+          newState.players[opponentIdx] = {
+            ...newState.players[opponentIdx],
+            hand: remaining,
+          };
+          setMessage(`The Hanged Man: Discarded 2 random cards from opponent`);
+        } else {
+          newState.discard = [...newState.discard, ...opponentHand];
+          newState.players[opponentIdx] = {
+            ...newState.players[opponentIdx],
+            hand: [],
+          };
+          setMessage('The Hanged Man: Discarded all opponent cards');
+        }
+        return endTurnWithDraw(newState);
+      }
+      
+      case 13: {
+        const cardsInPlay = getAllCardsInPlay(newState);
+        if (cardsInPlay.length === 0) {
+          setMessage('Death: No cards in play to discard');
+          return endTurnWithDraw(newState);
+        }
+        setMessage('Death: Choose a card in play to discard');
+        newState.pendingAction = { type: 'death_discard' };
+        return newState;
+      }
+      
+      case 14: {
+        const losingSuits = getSuitsWhereOpponentLeads(newState, state.currentPlayer);
+        if (losingSuits.length === 0) {
+          setMessage('Temperance: No suits where opponent leads');
+          return endTurnWithDraw(newState);
+        }
+        setMessage('Temperance: Choose a card from a suit where opponent leads');
+        newState.pendingAction = { type: 'temperance_take' };
+        return newState;
+      }
+      
+      case 15: {
+        const tempHand = newState.players[playerIdx].hand;
+        newState.players[playerIdx] = {
+          ...newState.players[playerIdx],
+          hand: newState.players[opponentIdx].hand,
+        };
+        newState.players[opponentIdx] = {
+          ...newState.players[opponentIdx],
+          hand: tempHand,
+        };
+        setMessage('The Devil: Hands swapped!');
+        return endTurnWithDraw(newState);
+      }
+      
+      case 16: {
+        const cardsInPlay = getAllCardsInPlay(newState);
+        if (cardsInPlay.length === 0) {
+          setMessage('The Tower: No cards in play to double');
+          return endTurnWithDraw(newState);
+        }
+        setMessage('The Tower: Choose a card to double its value');
+        newState.pendingAction = { type: 'tower_double' };
+        return newState;
+      }
+      
+      case 17: {
+        const minorCards = newState.players[playerIdx].hand.filter(isMinorArcana);
+        if (minorCards.length === 0) {
+          setMessage('The Star: No minor arcana cards to modify');
+          return endTurnWithDraw(newState);
+        }
+        setMessage('The Star: Choose a card, then a new suit');
+        newState.pendingAction = { type: 'star_suit' };
+        return newState;
+      }
+      
+      case 18: {
+        newState.targetToWin = Math.max(1, newState.targetToWin - 1);
+        setMessage(`The Moon: Target is now ${newState.targetToWin}`);
+        
+        const winResult = checkWinCondition(newState);
+        if (winResult) {
+          newState.phase = 'gameOver';
+          newState.winner = winResult.winner;
+          newState.winningMessage = `Player ${winResult.winner} wins with exactly ${newState.targetToWin} more in ${winResult.suit}!`;
+          setMessage(newState.winningMessage);
+          return newState;
+        }
+        return endTurnWithDraw(newState);
+      }
+      
+      case 19: {
+        newState.targetToWin = newState.targetToWin + 1;
+        setMessage(`The Sun: Target is now ${newState.targetToWin}`);
+        return endTurnWithDraw(newState);
+      }
+      
+      case 20: {
+        setMessage('Judgement: Choose a suit to discard all cards');
+        newState.pendingAction = { type: 'judgment_suit' };
+        return newState;
+      }
+      
+      case 21: {
+        if (newState.discard.length === 0) {
+          setMessage('The World: Discard pile is empty');
+          return endTurnWithDraw(newState);
+        }
+        const topDiscard = newState.discard[newState.discard.length - 1];
+        newState.discard = newState.discard.slice(0, -1);
+        newState.players[playerIdx] = {
+          ...newState.players[playerIdx],
+          hand: [...newState.players[playerIdx].hand, topDiscard],
+        };
+        setMessage(`The World: Drew ${getCardDisplayName(topDiscard)} from discard`);
+        return endTurnWithDraw(newState);
+      }
+      
+      default:
+        return endTurnWithDraw(newState);
+    }
+  }, [endTurnWithDraw, playMinorCard]);
+
   const handlePlayCard = useCallback((card: TarotCardType) => {
-    if (card.type !== 'minor') {
-      setMessage('Major Arcana effects not yet implemented - play a suit card');
+    if (gameState.pendingAction?.type === 'strength_play') {
+      if (isMinorArcana(card)) {
+        setGameState(prev => {
+          let newState = playMinorCard(card, prev, true);
+          const remaining = (prev.pendingAction?.strengthPlaysRemaining || 1) - 1;
+          
+          if (remaining > 0) {
+            newState.pendingAction = { type: 'strength_play', strengthPlaysRemaining: remaining };
+            setMessage(`Strength: Play ${remaining} more card(s)`);
+          } else {
+            newState.pendingAction = undefined;
+            newState = endTurnWithDraw(newState);
+            setMessage(`Player ${newState.currentPlayer}'s turn`);
+          }
+          return newState;
+        });
+      }
+      return;
+    }
+    
+    if (isMinorArcana(card)) {
+      setGameState(prev => {
+        const newState = playMinorCard(card, prev);
+        if (!newState.pendingAction) {
+          setMessage(`Player ${newState.currentPlayer}'s turn`);
+        }
+        return newState;
+      });
+    } else if (isMajorArcana(card)) {
+      setGameState(prev => handleMajorArcana(card, prev));
+    }
+    
+    setSelectedCard(null);
+  }, [gameState.pendingAction, playMinorCard, handleMajorArcana, endTurnWithDraw]);
+
+  const handlePass = useCallback(() => {
+    if (gameState.pendingAction?.type === 'strength_play') {
+      setGameState(prev => {
+        let newState: GameState = { ...prev, pendingAction: undefined };
+        newState = endTurnWithDraw(newState);
+        setMessage(`Player ${newState.currentPlayer}'s turn`);
+        return newState;
+      });
       return;
     }
     
     setGameState(prev => {
-      const newState = { ...prev };
-      const playerIdx = prev.currentPlayer - 1;
+      const newState = endTurnWithDraw(prev);
+      setMessage(`Player ${newState.currentPlayer}'s turn`);
+      return newState;
+    });
+    
+    setSelectedCard(null);
+  }, [gameState.pendingAction, endTurnWithDraw]);
+
+  const handleDaughterChoice = useCallback((choice: 1 | 10) => {
+    setGameState(prev => {
+      if (!prev.pendingAction?.card || prev.pendingAction.card.type !== 'minor') return prev;
+      
+      const cardToUpdate = prev.pendingAction.card;
+      let newState: GameState = { ...prev, pendingAction: undefined };
       const playerKey = prev.currentPlayer === 1 ? 'player1' : 'player2';
+      const suit = getEffectiveSuit(cardToUpdate);
       
-      newState.players = [...prev.players] as [typeof prev.players[0], typeof prev.players[1]];
-      newState.players[playerIdx] = {
-        ...prev.players[playerIdx],
-        hand: prev.players[playerIdx].hand.filter(c => c.id !== card.id),
-      };
-      
-      newState.piles = { ...prev.piles };
-      newState.piles[card.suit] = {
-        ...prev.piles[card.suit],
-        [playerKey]: [...prev.piles[card.suit][playerKey], card],
+      newState.piles = { ...newState.piles };
+      newState.piles[suit] = {
+        ...newState.piles[suit],
+        [playerKey]: newState.piles[suit][playerKey].map(c =>
+          c.id === cardToUpdate.id ? { ...c, daughterChoice: choice } : c
+        ),
       };
       
       const winResult = checkWinCondition(newState);
       if (winResult) {
         newState.phase = 'gameOver';
         newState.winner = winResult.winner;
-        newState.winningMessage = `Player ${winResult.winner} wins with exactly 21 more in ${winResult.suit}!`;
+        newState.winningMessage = `Player ${winResult.winner} wins!`;
         setMessage(newState.winningMessage);
         return newState;
       }
       
-      const drawResult = drawCard(newState);
-      if (drawResult.card) {
-        newState.deck = drawResult.newState.deck;
-        newState.discard = drawResult.newState.discard;
-        newState.players[playerIdx] = {
-          ...newState.players[playerIdx],
-          hand: [...newState.players[playerIdx].hand, drawResult.card],
-        };
-      }
-      
-      newState.currentPlayer = prev.currentPlayer === 1 ? 2 : 1;
+      newState = endTurnWithDraw(newState);
       setMessage(`Player ${newState.currentPlayer}'s turn`);
-      
       return newState;
     });
-    
-    setSelectedCard(null);
-  }, []);
+  }, [endTurnWithDraw]);
 
-  const handlePass = useCallback(() => {
+  const handleSuitSelection = useCallback((suit: Suit) => {
     setGameState(prev => {
-      const newState = { ...prev };
-      const playerIdx = prev.currentPlayer - 1;
+      if (!prev.pendingAction) return prev;
       
-      const drawResult = drawCard(newState);
-      if (drawResult.card) {
-        newState.deck = drawResult.newState.deck;
-        newState.discard = drawResult.newState.discard;
-        newState.players = [...prev.players] as [typeof prev.players[0], typeof prev.players[1]];
-        newState.players[playerIdx] = {
-          ...prev.players[playerIdx],
-          hand: [...prev.players[playerIdx].hand, drawResult.card],
-        };
+      let newState: GameState = { ...prev, pendingAction: undefined };
+      
+      switch (prev.pendingAction.type) {
+        case 'high_priestess_suit':
+          newState.blockedSuit = { suit, turnsRemaining: 4 };
+          setMessage(`${suit} is blocked for 4 turns`);
+          break;
+          
+        case 'emperor_swap': {
+          if (isPileProtected(prev, suit, 1) || isPileProtected(prev, suit, 2)) {
+            setMessage(`That pile is protected by Mother!`);
+            return { ...prev };
+          }
+          const temp = newState.piles[suit].player1;
+          newState.piles = { ...newState.piles };
+          newState.piles[suit] = {
+            player1: newState.piles[suit].player2,
+            player2: temp,
+          };
+          setMessage(`Swapped ${suit} piles`);
+          break;
+        }
+          
+        case 'judgment_suit': {
+          newState.piles = { ...newState.piles };
+          newState.discard = [
+            ...newState.discard,
+            ...newState.piles[suit].player1,
+            ...newState.piles[suit].player2,
+          ];
+          newState.piles[suit] = { player1: [], player2: [] };
+          newState.protectedPiles = newState.protectedPiles.filter(p => p.suit !== suit);
+          setMessage(`Discarded all ${suit} cards`);
+          break;
+        }
+        
+        default:
+          return prev;
       }
       
-      newState.currentPlayer = prev.currentPlayer === 1 ? 2 : 1;
+      newState = endTurnWithDraw(newState);
       setMessage(`Player ${newState.currentPlayer}'s turn`);
-      
       return newState;
     });
-    
-    setSelectedCard(null);
-  }, []);
+  }, [endTurnWithDraw]);
+
+  const handleCardInPlaySelection = useCallback((cardInfo: { card: MinorArcanaCard; suit: Suit; player: 1 | 2 }) => {
+    setGameState(prev => {
+      if (!prev.pendingAction) return prev;
+      
+      const playerKey = cardInfo.player === 1 ? 'player1' : 'player2';
+      
+      switch (prev.pendingAction.type) {
+        case 'hierophant_halve': {
+          if (isPileProtected(prev, cardInfo.suit, cardInfo.player) && 
+              cardInfo.player !== prev.currentPlayer) {
+            setMessage('That pile is protected!');
+            return prev;
+          }
+          let newState: GameState = { ...prev, pendingAction: undefined };
+          newState.piles = { ...newState.piles };
+          newState.piles[cardInfo.suit] = {
+            ...newState.piles[cardInfo.suit],
+            [playerKey]: newState.piles[cardInfo.suit][playerKey].map(c =>
+              c.id === cardInfo.card.id ? { ...c, halved: true } : c
+            ),
+          };
+          setMessage(`Halved ${getCardDisplayName(cardInfo.card)}`);
+          
+          const winResult = checkWinCondition(newState);
+          if (winResult) {
+            newState.phase = 'gameOver';
+            newState.winner = winResult.winner;
+            newState.winningMessage = `Player ${winResult.winner} wins!`;
+            setMessage(newState.winningMessage);
+            return newState;
+          }
+          
+          newState = endTurnWithDraw(newState);
+          setMessage(`Player ${newState.currentPlayer}'s turn`);
+          return newState;
+        }
+        
+        case 'death_discard': {
+          if (isPileProtected(prev, cardInfo.suit, cardInfo.player) && 
+              cardInfo.player !== prev.currentPlayer) {
+            setMessage('That pile is protected!');
+            return prev;
+          }
+          let newState: GameState = { ...prev, pendingAction: undefined };
+          newState.piles = { ...newState.piles };
+          newState.piles[cardInfo.suit] = {
+            ...newState.piles[cardInfo.suit],
+            [playerKey]: newState.piles[cardInfo.suit][playerKey].filter(c => c.id !== cardInfo.card.id),
+          };
+          newState.discard = [...newState.discard, cardInfo.card];
+          
+          if (cardInfo.card.rank === 'Mother') {
+            newState.protectedPiles = newState.protectedPiles.filter(
+              p => !(p.suit === cardInfo.suit && p.player === cardInfo.player)
+            );
+          }
+          setMessage(`Discarded ${getCardDisplayName(cardInfo.card)}`);
+          
+          const winResult = checkWinCondition(newState);
+          if (winResult) {
+            newState.phase = 'gameOver';
+            newState.winner = winResult.winner;
+            newState.winningMessage = `Player ${winResult.winner} wins!`;
+            setMessage(newState.winningMessage);
+            return newState;
+          }
+          
+          newState = endTurnWithDraw(newState);
+          setMessage(`Player ${newState.currentPlayer}'s turn`);
+          return newState;
+        }
+        
+        case 'tower_double': {
+          if (isPileProtected(prev, cardInfo.suit, cardInfo.player) && 
+              cardInfo.player !== prev.currentPlayer) {
+            setMessage('That pile is protected!');
+            return prev;
+          }
+          let newState: GameState = { ...prev, pendingAction: undefined };
+          newState.piles = { ...newState.piles };
+          newState.piles[cardInfo.suit] = {
+            ...newState.piles[cardInfo.suit],
+            [playerKey]: newState.piles[cardInfo.suit][playerKey].map(c =>
+              c.id === cardInfo.card.id ? { ...c, doubled: true } : c
+            ),
+          };
+          setMessage(`Doubled ${getCardDisplayName(cardInfo.card)}`);
+          
+          const winResult = checkWinCondition(newState);
+          if (winResult) {
+            newState.phase = 'gameOver';
+            newState.winner = winResult.winner;
+            newState.winningMessage = `Player ${winResult.winner} wins!`;
+            setMessage(newState.winningMessage);
+            return newState;
+          }
+          
+          newState = endTurnWithDraw(newState);
+          setMessage(`Player ${newState.currentPlayer}'s turn`);
+          return newState;
+        }
+        
+        case 'temperance_take': {
+          const losingSuits = getSuitsWhereOpponentLeads(prev, prev.currentPlayer);
+          if (!losingSuits.includes(cardInfo.suit)) {
+            setMessage('Must choose from a suit where opponent leads');
+            return prev;
+          }
+          
+          const opponentKey = prev.currentPlayer === 1 ? 'player2' : 'player1';
+          const myKey = prev.currentPlayer === 1 ? 'player1' : 'player2';
+          
+          let newState: GameState = { ...prev, pendingAction: undefined };
+          newState.piles = { ...newState.piles };
+          newState.piles[cardInfo.suit] = {
+            ...newState.piles[cardInfo.suit],
+            [opponentKey]: newState.piles[cardInfo.suit][opponentKey].filter(c => c.id !== cardInfo.card.id),
+            [myKey]: [...newState.piles[cardInfo.suit][myKey], cardInfo.card],
+          };
+          setMessage(`Took ${getCardDisplayName(cardInfo.card)}`);
+          
+          const winResult = checkWinCondition(newState);
+          if (winResult) {
+            newState.phase = 'gameOver';
+            newState.winner = winResult.winner;
+            newState.winningMessage = `Player ${winResult.winner} wins!`;
+            setMessage(newState.winningMessage);
+            return newState;
+          }
+          
+          newState = endTurnWithDraw(newState);
+          setMessage(`Player ${newState.currentPlayer}'s turn`);
+          return newState;
+        }
+        
+        default:
+          return prev;
+      }
+    });
+  }, [endTurnWithDraw]);
+
+  const handleFoolDiscard = useCallback(() => {
+    setGameState(prev => {
+      const playerIdx = prev.currentPlayer - 1;
+      const discardCount = selectedForDiscard.size;
+      
+      let newState: GameState = { ...prev, pendingAction: undefined };
+      newState.players = [...newState.players] as [typeof newState.players[0], typeof newState.players[1]];
+      
+      const discardedCards = newState.players[playerIdx].hand.filter(c => selectedForDiscard.has(c.id));
+      newState.discard = [...newState.discard, ...discardedCards];
+      newState.players[playerIdx] = {
+        ...newState.players[playerIdx],
+        hand: newState.players[playerIdx].hand.filter(c => !selectedForDiscard.has(c.id)),
+      };
+      
+      const drawResult = drawMultipleCards(newState, discardCount);
+      newState = drawResult.newState;
+      newState.players[playerIdx] = {
+        ...newState.players[playerIdx],
+        hand: [...newState.players[playerIdx].hand, ...drawResult.cards],
+      };
+      
+      setSelectedForDiscard(new Set());
+      setMessage(`Discarded ${discardCount}, drew ${drawResult.cards.length}`);
+      
+      newState = endTurnWithDraw(newState);
+      setMessage(`Player ${newState.currentPlayer}'s turn`);
+      return newState;
+    });
+  }, [selectedForDiscard, endTurnWithDraw]);
+
+  const handleStarSuitChange = useCallback((cardId: string, newSuit: Suit) => {
+    setGameState(prev => {
+      const playerIdx = prev.currentPlayer - 1;
+      let newState: GameState = { ...prev, pendingAction: undefined };
+      
+      newState.players = [...newState.players] as [typeof newState.players[0], typeof newState.players[1]];
+      newState.players[playerIdx] = {
+        ...newState.players[playerIdx],
+        hand: newState.players[playerIdx].hand.map(c =>
+          c.id === cardId && isMinorArcana(c) ? { ...c, changedSuit: newSuit } : c
+        ),
+      };
+      
+      setMessage(`Changed card's suit to ${newSuit}`);
+      newState = endTurnWithDraw(newState);
+      setMessage(`Player ${newState.currentPlayer}'s turn`);
+      return newState;
+    });
+  }, [endTurnWithDraw]);
+
+  const handleCancelWithMagician = useCallback(() => {
+    setGameState(prev => {
+      const opponentIdx = prev.currentPlayer === 1 ? 1 : 0;
+      const magicianCard = prev.players[opponentIdx].hand.find(
+        c => c.type === 'major' && c.number === 1
+      );
+      
+      if (!magicianCard || !prev.lastPlayedMajor) return prev;
+      
+      const updatedPlayers = [...prev.players] as [typeof prev.players[0], typeof prev.players[1]];
+      updatedPlayers[opponentIdx] = {
+        ...prev.players[opponentIdx],
+        hand: prev.players[opponentIdx].hand.filter(c => c.id !== magicianCard.id),
+      };
+      
+      let newState: GameState = { 
+        ...prev,
+        players: updatedPlayers,
+        discard: [...prev.discard, magicianCard],
+        pendingAction: undefined,
+        canCancelWithMagician: false,
+      };
+      
+      setMessage('The Magician cancelled the effect!');
+      newState = endTurnWithDraw(newState);
+      setMessage(`Player ${newState.currentPlayer}'s turn`);
+      return newState;
+    });
+  }, [endTurnWithDraw]);
 
   const handleNewGame = useCallback(() => {
     setGameState(createInitialState());
     setSelectedCard(null);
     setMessage('Select a suit card for the opening round');
+    setSelectedForDiscard(new Set());
+    setShowOpponentHand(false);
   }, []);
 
   const canPlayCard = (card: TarotCardType) => {
@@ -253,10 +924,32 @@ export function TarotGame() {
       return card.type === 'minor';
     }
     if (gameState.phase === 'playing') {
-      return card.type === 'minor';
+      if (gameState.pendingAction?.type === 'strength_play') {
+        return card.type === 'minor';
+      }
+      if (gameState.pendingAction?.type === 'fool_discard') {
+        return false;
+      }
+      if (gameState.pendingAction?.type === 'star_suit') {
+        return card.type === 'minor';
+      }
+      if (gameState.pendingAction) {
+        return false;
+      }
+      if (card.type === 'minor' && isSuitBlocked(gameState, getEffectiveSuit(card))) {
+        return false;
+      }
+      if (card.type === 'major' && areMajorArcanaBlocked(gameState)) {
+        return false;
+      }
+      return true;
     }
     return false;
   };
+
+  const cardsInPlay = getAllCardsInPlay(gameState);
+  const showCardInPlaySelection = gameState.pendingAction && 
+    ['hierophant_halve', 'death_discard', 'tower_double', 'temperance_take'].includes(gameState.pendingAction.type);
 
   return (
     <div className="min-h-screen bg-background p-4 md:p-6">
@@ -265,14 +958,23 @@ export function TarotGame() {
           <h1 className="font-display text-3xl md:text-4xl font-bold text-foreground mb-2">
             ✧ Tarot Duel ✧
           </h1>
-          <p className="text-muted-foreground">First to lead by exactly 21 in any suit wins</p>
+          <p className="text-muted-foreground">
+            First to lead by exactly {gameState.targetToWin} in any suit wins
+          </p>
         </header>
         
-        <div className="mb-4 flex items-center justify-center gap-4">
+        <div className="mb-4 flex flex-wrap items-center justify-center gap-4">
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <CardBack small />
             <span>{gameState.deck.length}</span>
           </div>
+          
+          {gameState.hermitTurnsRemaining > 0 && (
+            <div className="rounded-full px-3 py-1 bg-destructive/20 text-destructive text-sm">
+              Major Arcana blocked ({gameState.hermitTurnsRemaining})
+            </div>
+          )}
+          
           <div className={cn(
             'rounded-full px-4 py-2 font-display text-lg',
             'bg-accent text-accent-foreground'
@@ -287,15 +989,97 @@ export function TarotGame() {
         
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
           {SUITS.map(suit => (
-            <SuitPile
+            <div 
               key={suit}
-              suit={suit}
-              player1Cards={gameState.piles[suit].player1}
-              player2Cards={gameState.piles[suit].player2}
-              currentPlayer={gameState.currentPlayer}
-            />
+              className={cn(
+                showCardInPlaySelection && 'cursor-pointer',
+                gameState.pendingAction?.type === 'emperor_swap' && 'cursor-pointer hover:ring-2 ring-accent rounded-xl',
+                gameState.pendingAction?.type === 'high_priestess_suit' && 'cursor-pointer hover:ring-2 ring-accent rounded-xl',
+                gameState.pendingAction?.type === 'judgment_suit' && 'cursor-pointer hover:ring-2 ring-accent rounded-xl',
+              )}
+              onClick={() => {
+                if (['emperor_swap', 'high_priestess_suit', 'judgment_suit'].includes(gameState.pendingAction?.type || '')) {
+                  handleSuitSelection(suit);
+                }
+              }}
+            >
+              <SuitPile
+                suit={suit}
+                player1Cards={gameState.piles[suit].player1}
+                player2Cards={gameState.piles[suit].player2}
+                currentPlayer={gameState.currentPlayer}
+                gameState={gameState}
+                targetToWin={gameState.targetToWin}
+              />
+            </div>
           ))}
         </div>
+
+        {showCardInPlaySelection && (
+          <div className="mb-6 p-4 rounded-xl border border-accent bg-accent/10">
+            <h3 className="font-display text-lg mb-3 text-center">Select a card in play:</h3>
+            <div className="flex flex-wrap gap-2 justify-center">
+              {cardsInPlay.map(({ card, suit, player }) => {
+                const isOpponent = player !== gameState.currentPlayer;
+                const isProtected = isPileProtected(gameState, suit, player) && isOpponent;
+                const isTemperanceValid = gameState.pendingAction?.type !== 'temperance_take' || 
+                  (isOpponent && getSuitsWhereOpponentLeads(gameState, gameState.currentPlayer).includes(suit));
+                
+                return (
+                  <div 
+                    key={card.id}
+                    className={cn(
+                      'relative',
+                      isProtected && 'opacity-50',
+                      !isTemperanceValid && 'opacity-50'
+                    )}
+                  >
+                    <TarotCard
+                      card={card}
+                      small
+                      onClick={() => handleCardInPlaySelection({ card, suit, player })}
+                      disabled={isProtected || !isTemperanceValid}
+                    />
+                    <div className="text-[10px] text-center text-muted-foreground mt-1">
+                      P{player}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="flex justify-center mt-3">
+              <Button variant="outline" size="sm" onClick={() => setGameState(prev => ({ ...prev, pendingAction: undefined }))}>
+                <X className="mr-1" /> Cancel
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {gameState.pendingAction?.type === 'star_suit' && (
+          <div className="mb-6 p-4 rounded-xl border border-accent bg-accent/10">
+            <h3 className="font-display text-lg mb-3 text-center">Choose a card and new suit:</h3>
+            <div className="flex flex-wrap gap-4 justify-center">
+              {currentPlayer.hand.filter(isMinorArcana).map(card => (
+                <div key={card.id} className="flex flex-col items-center gap-2">
+                  <TarotCard card={card} small disabled />
+                  <div className="flex gap-1">
+                    {ALL_SUITS.filter(s => s !== card.suit).map(suit => (
+                      <Button 
+                        key={suit} 
+                        size="sm" 
+                        variant="outline"
+                        onClick={() => handleStarSuitChange(card.id, suit)}
+                        className="text-xs px-2"
+                      >
+                        {suit.charAt(0)}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
         
         <AnimatePresence mode="wait">
           {gameState.phase !== 'gameOver' && (
@@ -306,41 +1090,77 @@ export function TarotGame() {
               exit={{ opacity: 0, y: -20 }}
               className="rounded-xl border border-border bg-secondary/50 p-4"
             >
-              <div className="mb-3 flex items-center justify-between">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display text-xl text-foreground">
                   Player {gameState.currentPlayer}'s Hand
                 </h2>
-                {gameState.phase === 'playing' && (
-                  <Button variant="secondary" onClick={handlePass}>
-                    <HandPalm className="mr-1" />
-                    Pass & Draw
-                  </Button>
-                )}
-                {gameState.phase === 'opening' && !hasMinorCard(currentPlayer.hand) && (
-                  <Button variant="secondary" onClick={handleSkipOpening}>
-                    No suit cards - Skip
-                  </Button>
-                )}
+                <div className="flex gap-2">
+                  {gameState.pendingAction?.type === 'fool_discard' && (
+                    <Button variant="default" onClick={handleFoolDiscard} disabled={selectedForDiscard.size === 0}>
+                      <Check className="mr-1" />
+                      Discard {selectedForDiscard.size} & Draw
+                    </Button>
+                  )}
+                  {gameState.pendingAction?.type === 'strength_play' && (
+                    <div className="flex items-center gap-2 text-sm bg-accent/20 rounded-full px-3 py-1">
+                      <Lightning className="text-accent" />
+                      Play {gameState.pendingAction.strengthPlaysRemaining} more
+                    </div>
+                  )}
+                  {gameState.phase === 'playing' && !gameState.pendingAction && (
+                    <Button variant="secondary" onClick={handlePass}>
+                      <HandPalm className="mr-1" />
+                      Pass & Draw
+                    </Button>
+                  )}
+                  {gameState.phase === 'opening' && !hasMinorCard(currentPlayer.hand) && (
+                    <Button variant="secondary" onClick={handleSkipOpening}>
+                      No suit cards - Skip
+                    </Button>
+                  )}
+                </div>
               </div>
               
               <div className="flex flex-wrap gap-3 justify-center">
-                {currentPlayer.hand.map(card => (
-                  <TarotCard
-                    key={card.id}
-                    card={card}
-                    onClick={() => {
-                      if (canPlayCard(card)) {
-                        if (gameState.phase === 'opening') {
-                          handleOpeningCardSelect(card);
-                        } else {
-                          handlePlayCard(card);
-                        }
-                      }
-                    }}
-                    disabled={!canPlayCard(card)}
-                    selected={selectedCard?.id === card.id}
-                  />
-                ))}
+                {currentPlayer.hand.map(card => {
+                  const isSelectedForDiscard = selectedForDiscard.has(card.id);
+                  const isFoolMode = gameState.pendingAction?.type === 'fool_discard';
+                  
+                  return (
+                    <div key={card.id} className="relative">
+                      <TarotCard
+                        card={card}
+                        onClick={() => {
+                          if (isFoolMode) {
+                            setSelectedForDiscard(prev => {
+                              const newSet = new Set(prev);
+                              if (newSet.has(card.id)) {
+                                newSet.delete(card.id);
+                              } else {
+                                newSet.add(card.id);
+                              }
+                              return newSet;
+                            });
+                          } else if (canPlayCard(card)) {
+                            if (gameState.phase === 'opening') {
+                              handleOpeningCardSelect(card);
+                            } else {
+                              handlePlayCard(card);
+                            }
+                          }
+                        }}
+                        disabled={!canPlayCard(card) && !isFoolMode}
+                        selected={selectedCard?.id === card.id || isSelectedForDiscard}
+                        showEffect={card.type === 'major'}
+                      />
+                      {isSelectedForDiscard && (
+                        <div className="absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full w-5 h-5 flex items-center justify-center text-xs">
+                          ✓
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
               
               {gameState.phase === 'opening' && (
@@ -381,6 +1201,65 @@ export function TarotGame() {
             <p>Cards in hand: {gameState.players[1].hand.length}</p>
           </div>
         </div>
+
+        {gameState.pendingAction?.type === 'daughter_choice' && (
+          <Dialog open={true}>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Daughter's Choice</DialogTitle>
+                <DialogDescription>
+                  Choose the value for the Daughter card
+                </DialogDescription>
+              </DialogHeader>
+              <div className="flex justify-center gap-4 mt-4">
+                <Button size="lg" onClick={() => handleDaughterChoice(1)}>
+                  Value: 1
+                </Button>
+                <Button size="lg" onClick={() => handleDaughterChoice(10)}>
+                  Value: 10
+                </Button>
+              </div>
+            </DialogContent>
+          </Dialog>
+        )}
+
+        <Dialog open={showOpponentHand} onOpenChange={setShowOpponentHand}>
+          <DialogContent className="max-w-2xl">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Eye /> Opponent's Hand (The Lovers)
+              </DialogTitle>
+            </DialogHeader>
+            <div className="flex flex-wrap gap-3 justify-center py-4">
+              {otherPlayer.hand.map(card => (
+                <TarotCard key={card.id} card={card} disabled showEffect={card.type === 'major'} />
+              ))}
+            </div>
+            <div className="flex justify-center">
+              <Button onClick={() => setShowOpponentHand(false)}>Close</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        {gameState.canCancelWithMagician && gameState.lastPlayedMajor && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="fixed bottom-4 left-1/2 -translate-x-1/2 bg-accent text-accent-foreground rounded-xl p-4 shadow-xl"
+          >
+            <p className="text-center mb-2">
+              Player {gameState.currentPlayer === 1 ? 2 : 1}: Cancel {gameState.lastPlayedMajor.name} with The Magician?
+            </p>
+            <div className="flex gap-2 justify-center">
+              <Button variant="secondary" size="sm" onClick={handleCancelWithMagician}>
+                Use Magician
+              </Button>
+              <Button variant="outline" size="sm" onClick={() => setGameState(prev => ({ ...prev, canCancelWithMagician: false }))}>
+                Skip
+              </Button>
+            </div>
+          </motion.div>
+        )}
       </div>
     </div>
   );

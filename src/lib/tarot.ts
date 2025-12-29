@@ -7,6 +7,10 @@ export interface MinorArcanaCard {
   rank: MinorRank;
   value: number;
   id: string;
+  daughterChoice?: 1 | 10;
+  halved?: boolean;
+  doubled?: boolean;
+  changedSuit?: Suit;
 }
 
 export interface MajorArcanaCard {
@@ -18,11 +22,30 @@ export interface MajorArcanaCard {
 
 export type TarotCard = MinorArcanaCard | MajorArcanaCard;
 
+export interface ProtectedPile {
+  suit: Suit;
+  player: 1 | 2;
+}
+
+export interface BlockedSuit {
+  suit: Suit;
+  turnsRemaining: number;
+}
+
 export interface Player {
   id: 1 | 2;
   name: string;
   hand: TarotCard[];
   pileScores: Record<Suit, number>;
+}
+
+export interface PendingAction {
+  type: 'fool_discard' | 'daughter_choice' | 'high_priestess_suit' | 'emperor_swap' | 
+        'hierophant_halve' | 'strength_play' | 'death_discard' | 'temperance_take' |
+        'tower_double' | 'star_suit' | 'judgment_suit' | 'select_cards_discard';
+  card?: TarotCard;
+  strengthPlaysRemaining?: number;
+  cardToModify?: MinorArcanaCard;
 }
 
 export interface GameState {
@@ -31,10 +54,18 @@ export interface GameState {
   discard: TarotCard[];
   players: [Player, Player];
   currentPlayer: 1 | 2;
-  piles: Record<Suit, { player1: TarotCard[]; player2: TarotCard[] }>;
+  piles: Record<Suit, { player1: MinorArcanaCard[]; player2: MinorArcanaCard[] }>;
   openingCards: { player1?: TarotCard; player2?: TarotCard };
   winner?: 1 | 2;
   winningMessage?: string;
+  protectedPiles: ProtectedPile[];
+  blockedSuit?: BlockedSuit;
+  hermitTurnsRemaining: number;
+  targetToWin: number;
+  pendingAction?: PendingAction;
+  viewingOpponentHand?: boolean;
+  lastPlayedMajor?: MajorArcanaCard;
+  canCancelWithMagician?: boolean;
 }
 
 const SUITS: Suit[] = ['Cups', 'Wands', 'Pentacles', 'Swords'];
@@ -50,18 +81,43 @@ const MINOR_RANKS: { rank: MinorRank; value: number }[] = [
   { rank: '8', value: 8 },
   { rank: '9', value: 9 },
   { rank: '10', value: 10 },
-  { rank: 'Daughter', value: 11 },
-  { rank: 'Son', value: 12 },
-  { rank: 'Mother', value: 13 },
-  { rank: 'Father', value: 14 },
+  { rank: 'Daughter', value: 0 },
+  { rank: 'Son', value: 0 },
+  { rank: 'Mother', value: 0 },
+  { rank: 'Father', value: 0 },
 ];
 
-const MAJOR_ARCANA: string[] = [
+export const MAJOR_ARCANA_NAMES: string[] = [
   'The Fool', 'The Magician', 'The High Priestess', 'The Empress', 'The Emperor',
   'The Hierophant', 'The Lovers', 'The Chariot', 'Strength', 'The Hermit',
   'Wheel of Fortune', 'Justice', 'The Hanged Man', 'Death', 'Temperance',
   'The Devil', 'The Tower', 'The Star', 'The Moon', 'The Sun', 'Judgement', 'The World'
 ];
+
+export const MAJOR_ARCANA_EFFECTS: Record<number, string> = {
+  0: 'Discard any cards, draw that many',
+  1: 'Cancel another Major Arcana',
+  2: 'Block a suit for 4 turns',
+  3: 'Draw 2 cards',
+  4: 'Swap piles with opponent',
+  5: 'Halve a card\'s value (round up)',
+  6: 'View opponent\'s hand',
+  7: 'Draw until 1 more card than opponent',
+  8: 'Play 2 more cards this turn',
+  9: 'Block Major Arcana for 2 turns',
+  10: 'Play bottom card of deck',
+  11: 'Both discard to 3 cards',
+  12: 'Opponent discards 2 random cards',
+  13: 'Discard a card in play',
+  14: 'Take opponent\'s card in losing suit',
+  15: 'Swap hands with opponent',
+  16: 'Double a card\'s value',
+  17: 'Change played card\'s suit',
+  18: 'Target becomes 20',
+  19: 'Target becomes 22',
+  20: 'Discard all cards of one suit',
+  21: 'Draw from discard pile',
+};
 
 export function createDeck(): TarotCard[] {
   const deck: TarotCard[] = [];
@@ -78,10 +134,10 @@ export function createDeck(): TarotCard[] {
     }
   }
   
-  for (let i = 0; i < MAJOR_ARCANA.length; i++) {
+  for (let i = 0; i < MAJOR_ARCANA_NAMES.length; i++) {
     deck.push({
       type: 'major',
-      name: MAJOR_ARCANA[i],
+      name: MAJOR_ARCANA_NAMES[i],
       number: i,
       id: `major-${i}`,
     });
@@ -118,11 +174,27 @@ export function drawCard(state: GameState): { card: TarotCard | null; newState: 
   };
 }
 
+export function drawMultipleCards(state: GameState, count: number): { cards: TarotCard[]; newState: GameState } {
+  let currentState = state;
+  const cards: TarotCard[] = [];
+  
+  for (let i = 0; i < count; i++) {
+    const result = drawCard(currentState);
+    if (result.card) {
+      cards.push(result.card);
+      currentState = result.newState;
+    }
+  }
+  
+  return { cards, newState: currentState };
+}
+
 export function getCardDisplayName(card: TarotCard): string {
   if (card.type === 'major') {
     return card.name;
   }
-  return `${card.rank} of ${card.suit}`;
+  const suitName = card.changedSuit || card.suit;
+  return `${card.rank} of ${suitName}`;
 }
 
 export function isMinorArcana(card: TarotCard): card is MinorArcanaCard {
@@ -133,12 +205,54 @@ export function isMajorArcana(card: TarotCard): card is MajorArcanaCard {
   return card.type === 'major';
 }
 
-export function calculatePileScore(cards: TarotCard[]): number {
-  return cards.reduce((sum, card) => {
-    if (card.type === 'minor') {
-      return sum + card.value;
+export function isCourtCard(card: MinorArcanaCard): boolean {
+  return ['Daughter', 'Son', 'Mother', 'Father'].includes(card.rank);
+}
+
+export function getEffectiveSuit(card: MinorArcanaCard): Suit {
+  return card.changedSuit || card.suit;
+}
+
+export function calculateCardValue(card: MinorArcanaCard, pileCards: MinorArcanaCard[]): number {
+  let baseValue = card.value;
+  
+  if (card.rank === 'Daughter') {
+    baseValue = card.daughterChoice || 1;
+  } else if (card.rank === 'Son') {
+    const numericCards = pileCards.filter(c => 
+      !isCourtCard(c) && c.id !== card.id
+    );
+    if (numericCards.length > 0) {
+      baseValue = Math.min(...numericCards.map(c => c.value));
+    } else {
+      baseValue = 1;
     }
-    return sum;
+  } else if (card.rank === 'Mother') {
+    baseValue = 0;
+  } else if (card.rank === 'Father') {
+    const numericCards = pileCards.filter(c => 
+      !isCourtCard(c) && c.id !== card.id
+    );
+    if (numericCards.length > 0) {
+      baseValue = Math.max(...numericCards.map(c => c.value));
+    } else {
+      baseValue = 10;
+    }
+  }
+  
+  if (card.halved) {
+    baseValue = Math.ceil(baseValue / 2);
+  }
+  if (card.doubled) {
+    baseValue = baseValue * 2;
+  }
+  
+  return baseValue;
+}
+
+export function calculatePileScore(cards: MinorArcanaCard[]): number {
+  return cards.reduce((sum, card) => {
+    return sum + calculateCardValue(card, cards);
   }, 0);
 }
 
@@ -147,14 +261,57 @@ export function checkWinCondition(state: GameState): { winner: 1 | 2; suit: Suit
     const p1Score = calculatePileScore(state.piles[suit].player1);
     const p2Score = calculatePileScore(state.piles[suit].player2);
     
-    if (p1Score - p2Score === 21) {
+    if (p1Score - p2Score === state.targetToWin) {
       return { winner: 1, suit };
     }
-    if (p2Score - p1Score === 21) {
+    if (p2Score - p1Score === state.targetToWin) {
       return { winner: 2, suit };
     }
   }
   return null;
+}
+
+export function isPileProtected(state: GameState, suit: Suit, player: 1 | 2): boolean {
+  return state.protectedPiles.some(p => p.suit === suit && p.player === player);
+}
+
+export function isSuitBlocked(state: GameState, suit: Suit): boolean {
+  return state.blockedSuit?.suit === suit && state.blockedSuit.turnsRemaining > 0;
+}
+
+export function areMajorArcanaBlocked(state: GameState): boolean {
+  return state.hermitTurnsRemaining > 0;
+}
+
+export function getAllCardsInPlay(state: GameState): { card: MinorArcanaCard; suit: Suit; player: 1 | 2 }[] {
+  const cards: { card: MinorArcanaCard; suit: Suit; player: 1 | 2 }[] = [];
+  
+  for (const suit of SUITS) {
+    for (const card of state.piles[suit].player1) {
+      cards.push({ card, suit, player: 1 });
+    }
+    for (const card of state.piles[suit].player2) {
+      cards.push({ card, suit, player: 2 });
+    }
+  }
+  
+  return cards;
+}
+
+export function getSuitsWhereOpponentLeads(state: GameState, player: 1 | 2): Suit[] {
+  const opponent = player === 1 ? 2 : 1;
+  const suits: Suit[] = [];
+  
+  for (const suit of SUITS) {
+    const playerScore = calculatePileScore(state.piles[suit][`player${player}`]);
+    const opponentScore = calculatePileScore(state.piles[suit][`player${opponent}`]);
+    
+    if (opponentScore > playerScore) {
+      suits.push(suit);
+    }
+  }
+  
+  return suits;
 }
 
 export function createInitialState(): GameState {
@@ -194,6 +351,9 @@ export function createInitialState(): GameState {
       Swords: { player1: [], player2: [] },
     },
     openingCards: {},
+    protectedPiles: [],
+    hermitTurnsRemaining: 0,
+    targetToWin: 21,
   };
 }
 
@@ -204,3 +364,9 @@ export function hasMinorCard(hand: TarotCard[]): boolean {
 export function getMinorCards(hand: TarotCard[]): MinorArcanaCard[] {
   return hand.filter((card): card is MinorArcanaCard => card.type === 'minor');
 }
+
+export function hasMagicianInHand(hand: TarotCard[]): boolean {
+  return hand.some(card => card.type === 'major' && card.number === 1);
+}
+
+export const ALL_SUITS: Suit[] = SUITS;

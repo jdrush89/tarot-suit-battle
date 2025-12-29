@@ -1,79 +1,116 @@
-# Tarot Card Game
+# Tarot Duel
 
 A strategic two-player card game using a standard tarot deck where players compete to achieve exactly 21 points more than their opponent in any single suit.
 
 **Experience Qualities**:
-1. **Strategic** - Every card placement requires tactical thinking about suit totals and opponent's moves
-2. **Mystical** - The tarot theme evokes an arcane, fortune-telling atmosphere
-3. **Competitive** - Direct head-to-head gameplay with clear win conditions
+1. **Strategic** - Every card placement requires tactical thinking about suit totals, court card abilities, and Major Arcana timing
+2. **Mystical** - The tarot theme evokes an arcane, fortune-telling atmosphere with rich purple and gold visuals
+3. **Competitive** - Direct head-to-head gameplay with complex card interactions and counter-play options
 
-**Complexity Level**: Light Application (multiple features with basic state) - Turn-based card game with hand management, deck shuffling, and score tracking across multiple piles
+**Complexity Level**: Complex Application (advanced functionality, likely with multiple views) - Features 22 unique Major Arcana effects, 4 court card special abilities, pile protection, suit blocking, and interactive card selection dialogs
 
 ## Essential Features
 
-### Deck & Hand Management
-- Functionality: Initialize 78-card tarot deck, deal 5 cards to each player, handle draw/shuffle
-- Purpose: Core game infrastructure
-- Trigger: Game start and each turn end
-- Progression: Shuffle deck → Deal 5 each → Draw after each turn → Reshuffle discard when empty
-- Success criteria: Cards properly distributed, no duplicates, shuffle works correctly
+### Core Card System
+- Functionality: 78-card tarot deck with Minor Arcana (A-10 + Court cards) and Major Arcana
+- Purpose: Complete tarot deck for strategic gameplay
+- Trigger: Game initialization
+- Progression: Shuffle deck → Deal 5 each → Play cards → Draw → Win condition check
+- Success criteria: All cards properly valued and playable
 
-### Card Playing System
-- Functionality: Players play minor arcana cards to suit piles or pass
-- Purpose: Core gameplay loop
-- Trigger: Player's turn
-- Progression: Select card → Choose pile (auto-assigned by suit) → Card added to pile → Update scores → Draw card → Switch turns
-- Success criteria: Cards only playable to matching suit piles, scores update correctly
+### Court Card Abilities
+- **Daughter**: Worth 1 or 10, player chooses when played
+- **Son**: Worth the same as the smallest numeric card on that pile
+- **Mother**: Worth 0 but protects the pile from opponent's Major Arcana effects
+- **Father**: Worth the same as the largest numeric card on that pile
 
-### Score Tracking & Win Detection
-- Functionality: Track each player's total in each suit, detect 21-point lead victory
-- Purpose: Win condition
+### Major Arcana System (22 cards)
+Each Major Arcana has a unique effect:
+- **The Fool (0)**: Discard any number of cards and draw that many
+- **The Magician (I)**: Cancel another Major Arcana when opponent plays it
+- **The High Priestess (II)**: Block a suit from being played for 4 turns
+- **The Empress (III)**: Draw 2 cards immediately
+- **The Emperor (IV)**: Swap one of your piles with opponent's pile
+- **The Hierophant (V)**: Halve any card's value in play (rounded up)
+- **The Lovers (VI)**: View opponent's entire hand
+- **The Chariot (VII)**: Draw until you have 1 more card than opponent
+- **Strength (VIII)**: Play 2 additional cards this turn
+- **The Hermit (IX)**: Block all Major Arcana for 2 turns
+- **Wheel of Fortune (X)**: Play the bottom card of the deck
+- **Justice (XI)**: Both players discard down to 3 cards
+- **The Hanged Man (XII)**: Opponent discards 2 random cards
+- **Death (XIII)**: Discard any card currently in play
+- **Temperance (XIV)**: Take a card from a suit where opponent leads
+- **The Devil (XV)**: Swap hands with opponent
+- **The Tower (XVI)**: Double any card's value in play
+- **The Star (XVII)**: Change a card in hand to a different suit
+- **The Moon (XVIII)**: Reduce target to win by 1
+- **The Sun (XIX)**: Increase target to win by 1
+- **Judgement (XX)**: Discard ALL cards of one suit from both piles
+- **The World (XXI)**: Draw the top card from discard pile
+
+### Pile Protection System
+- Functionality: Mother cards create shields preventing Major Arcana from affecting that pile
+- Purpose: Strategic protection of valuable piles
+- Trigger: When Mother card is played to a pile
+- Progression: Mother played → Shield icon appears → Opponent cannot target pile with negative effects
+- Success criteria: Protected piles reject targeting attempts with clear feedback
+
+### Win Condition System
+- Functionality: Dynamic win target (default 21, modified by Moon/Sun), real-time score tracking
+- Purpose: Victory determination with variable goals
 - Trigger: After each card play
-- Progression: Calculate pile totals → Compare player totals per suit → Check for 21 difference → Declare winner
-- Success criteria: Accurate math, instant win detection when condition met
-
-### Opening Round
-- Functionality: Both players play one suit card to determine first player
-- Purpose: Fair turn order determination
-- Trigger: Game start after initial deal
-- Progression: Each player selects suit card → Compare values → Higher value goes first (no suit card = goes first)
-- Success criteria: Correct first player determination
+- Progression: Calculate scores → Compare difference → Check against target → Declare winner
+- Success criteria: Accurate tracking, instant detection, clear victory display
 
 ## Edge Case Handling
-- **Empty deck**: Shuffle discard pile into new deck
-- **No playable cards**: Player can pass their turn
-- **No suit cards for opening**: That player automatically goes first
-- **Tie in opening**: Player 1 goes first
+- **Empty deck**: Shuffle discard pile into new deck automatically
+- **No playable cards**: Player can pass their turn and draw
+- **Protected pile targeting**: Show "protected" message, keep pending action
+- **Blocked suit play**: Prevent card from being played, show block indicator
+- **Magician cancellation**: Prompt opponent with cancel option after Major Arcana play
+- **Empty selections**: Disable confirm buttons until valid selection made
 
 ## Design Direction
-Mystical and arcane with a vintage playing card aesthetic. Dark, rich colors evoke candlelit fortune-telling sessions.
+Mystical and arcane with a vintage playing card aesthetic. Dark purple backgrounds evoke candlelit fortune-telling sessions, with gold accents highlighting important actions and winning conditions.
 
 ## Color Selection
-- **Primary Color**: oklch(0.45 0.15 280) - Deep purple for mystical atmosphere
-- **Secondary Colors**: oklch(0.25 0.05 280) - Dark plum for backgrounds, oklch(0.85 0.05 60) - Aged parchment for cards
-- **Accent Color**: oklch(0.75 0.18 50) - Warm gold for highlights and important elements
+- **Primary Color**: oklch(0.45 0.15 280) - Deep purple for mystical atmosphere and primary actions
+- **Secondary Colors**: oklch(0.25 0.05 280) - Dark plum for backgrounds, oklch(0.88 0.04 60) - Aged parchment for cards
+- **Accent Color**: oklch(0.75 0.18 50) - Warm gold for highlights, win conditions, and important elements
+- **Suit Colors**: 
+  - Cups: oklch(0.55 0.2 250) - Royal blue
+  - Wands: oklch(0.6 0.2 30) - Warm orange
+  - Pentacles: oklch(0.65 0.18 90) - Earth gold
+  - Swords: oklch(0.5 0.1 220) - Steel blue
 - **Foreground/Background Pairings**:
-  - Background (Dark Plum): Parchment text - Ratio 5.2:1 ✓
+  - Background (Dark Purple): Parchment text - Ratio 5.2:1 ✓
   - Card (Parchment): Dark text oklch(0.2 0.02 60) - Ratio 7.1:1 ✓
   - Accent (Gold): Dark text - Ratio 4.8:1 ✓
 
 ## Font Selection
-Typefaces should feel historic and mystical, like ancient manuscripts. Playfair Display for headers, crimson-inspired serif for card text.
+Playfair Display for headers creates a historic, mystical feel like ancient manuscripts. System serif (Georgia) for card text and UI elements ensures readability.
 
 - **Typographic Hierarchy**:
   - H1 (Game Title): Playfair Display Bold/32px/tight
-  - H2 (Player Names): Playfair Display SemiBold/20px/normal
-  - Card Names: Georgia/14px/normal
-  - Score Text: Georgia Bold/16px/normal
-  - UI Text: Georgia/14px/normal
+  - H2 (Section Headers): Playfair Display SemiBold/20px/normal
+  - Card Names: System/14px/normal
+  - Score Text: System Bold/18px/normal
+  - Effect Descriptions: System/10px/normal
 
 ## Animations
-Subtle card movements and transitions that feel like physical card handling - cards sliding into piles, gentle hover lifts, smooth dealing animations.
+Cards hover with subtle lift and scale for tactile feedback. Major Arcana effects trigger appropriate transitions (pile swaps, card movements). Dialogs animate in smoothly with framer-motion.
 
 ## Component Selection
-- **Components**: Card component (custom), Button for pass/actions, Badge for scores
-- **Customizations**: Custom card component with suit symbols, pile areas with drop zones
-- **States**: Cards - default/hover/selected/disabled, Buttons - default/hover/active/disabled
-- **Icon Selection**: Phosphor icons for suits if needed, simple geometric shapes
-- **Spacing**: gap-4 for card hands, gap-6 between major sections, p-4 for card padding
-- **Mobile**: Vertical layout with scrollable hand, stacked piles
+- **Components**: Custom TarotCard, shadcn Dialog for choices, Button for actions, Badge for status
+- **Customizations**: 
+  - Card component with suit-colored borders, court card symbols, modification indicators
+  - SuitPile with protection shields, block indicators, score comparison
+  - Selection overlays for targeting cards in play
+- **States**: 
+  - Cards: default/hover/selected/disabled with clear visual distinction
+  - Piles: normal/protected/blocked with icons
+  - Actions: available/pending/blocked
+- **Icon Selection**: Phosphor icons - Shield for protection, Prohibit for blocked, ArrowsClockwise for swaps
+- **Spacing**: gap-3 for card hands, gap-4 between piles, p-4 for sections
+- **Mobile**: Vertical layout with scrollable hand, 2x2 pile grid, bottom-sheet dialogs
