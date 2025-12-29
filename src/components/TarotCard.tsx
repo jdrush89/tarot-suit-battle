@@ -61,8 +61,8 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
       whileTap={!disabled ? { scale: 0.98 } : undefined}
       className={cn(
         'relative flex flex-col items-center justify-between rounded-lg border-2 bg-card text-card-foreground shadow-lg transition-all',
-        small ? 'h-20 w-14 p-1' : 'h-36 w-24 p-2',
-        isMajor ? 'border-accent bg-gradient-to-b from-card to-accent/10' : suitColors[suit!],
+        small ? 'h-24 w-16 p-1' : 'h-48 w-32 p-3',
+        isMajor ? 'border-accent bg-card' : suitColors[suit!],
         !isMajor && suitBgColors[suit!],
         selected && 'ring-2 ring-accent ring-offset-2 ring-offset-background',
         disabled && 'opacity-50 cursor-not-allowed',
@@ -71,29 +71,29 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
     >
       {card.type === 'minor' && (
         <>
-          <div className={cn('self-start font-bold flex items-center gap-0.5 text-muted-foreground/70', small ? 'text-xs' : 'text-sm')}>
+          <div className={cn('self-start font-bold flex items-center gap-0.5 text-muted-foreground/70', small ? 'text-xs' : 'text-base')}>
             {getMinorCardDisplay(card)}
-            {card.halved && <Minus size={small ? 8 : 10} className="text-destructive" />}
-            {card.doubled && <Plus size={small ? 8 : 10} className="text-accent" />}
+            {card.halved && <Minus size={small ? 8 : 12} className="text-destructive" />}
+            {card.doubled && <Plus size={small ? 8 : 12} className="text-accent" />}
           </div>
           
           <div className="flex flex-col items-center">
-            <div className={cn(small ? 'text-lg' : 'text-2xl')}>
+            <div className={cn(small ? 'text-xl' : 'text-3xl')}>
               {isCourtCard(card) ? courtSymbols[card.rank] : suitSymbols[suit!]}
             </div>
             {isCourtCard(card) && !small && (
               <>
-                <div className="text-[10px] text-muted-foreground">{card.rank}</div>
+                <div className="text-xs text-muted-foreground">{card.rank}</div>
                 {showEffect && (
-                  <div className="text-[8px] text-card-foreground/80 text-center leading-tight mt-0.5">
+                  <div className="text-[9px] text-card-foreground/80 text-center leading-tight mt-1">
                     {COURT_CARD_EFFECTS[card.rank]}
                   </div>
                 )}
               </>
             )}
             {hasChangedSuit && !small && (
-              <div className="text-[10px] text-accent flex items-center gap-0.5">
-                <ArrowsClockwise size={10} />
+              <div className="text-xs text-accent flex items-center gap-0.5">
+                <ArrowsClockwise size={12} />
                 {suitSymbols[originalSuit!]}→{suitSymbols[suit!]}
               </div>
             )}
@@ -101,29 +101,29 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
           
           {isProtecting && (
             <div className="absolute top-1 right-1">
-              <Shield size={small ? 10 : 14} className="text-accent" weight="fill" />
+              <Shield size={small ? 12 : 16} className="text-accent" weight="fill" />
             </div>
           )}
           
-          <div className={cn('self-end font-bold rotate-180 text-muted-foreground/70', small ? 'text-xs' : 'text-sm')}>
+          <div className={cn('self-end font-bold rotate-180 text-muted-foreground/70', small ? 'text-xs' : 'text-base')}>
             {getMinorCardDisplay(card)}
           </div>
         </>
       )}
       {card.type === 'major' && (
         <>
-          <div className={cn('font-bold text-accent', small ? 'text-xs' : 'text-sm')}>
+          <div className={cn('font-bold text-accent', small ? 'text-xs' : 'text-base')}>
             {card.number}
           </div>
-          <div className={cn('text-center font-display leading-tight text-card-foreground', small ? 'text-[8px]' : 'text-xs')}>
+          <div className={cn('text-center font-display leading-tight text-card-foreground', small ? 'text-[8px]' : 'text-sm')}>
             {card.name}
           </div>
           {showEffect && !small && (
-            <div className="text-[8px] text-card-foreground/80 text-center leading-tight mt-1">
+            <div className="text-[10px] text-card-foreground text-center leading-tight mt-1 px-1">
               {MAJOR_ARCANA_EFFECTS[card.number]}
             </div>
           )}
-          <div className={cn('font-bold text-accent rotate-180', small ? 'text-xs' : 'text-sm')}>
+          <div className={cn('font-bold text-accent rotate-180', small ? 'text-xs' : 'text-base')}>
             {card.number}
           </div>
         </>
@@ -137,10 +137,10 @@ export function CardBack({ small }: { small?: boolean }) {
     <div
       className={cn(
         'flex items-center justify-center rounded-lg border-2 border-primary bg-gradient-to-br from-primary to-primary/70 shadow-lg',
-        small ? 'h-20 w-14' : 'h-36 w-24'
+        small ? 'h-24 w-16' : 'h-48 w-32'
       )}
     >
-      <div className="text-primary-foreground font-display text-lg">✧</div>
+      <div className="text-primary-foreground font-display text-xl">✧</div>
     </div>
   );
 }
