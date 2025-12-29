@@ -1487,22 +1487,24 @@ export function TarotGame() {
                 <Stack size={18} weight="duotone" />
                 <span className="font-display">Discard Pile ({gameState.discard.length})</span>
               </div>
-              <div 
+              <button 
+                type="button"
                 className={cn(
-                  "flex gap-1",
+                  "flex gap-1 bg-transparent border-none p-0",
                   gameState.discard.length > 0 && "cursor-pointer hover:opacity-80 transition-opacity"
                 )}
                 onClick={() => gameState.discard.length > 0 && setShowDiscardPile(true)}
+                disabled={gameState.discard.length === 0}
               >
                 {gameState.discard.length === 0 ? (
                   <div className="h-48 w-32 rounded-lg border border-dashed border-border/50 flex items-center justify-center text-sm text-muted-foreground">
                     Empty
                   </div>
                 ) : (
-                  <div className="flex -space-x-20 relative">
+                  <div className="flex -space-x-20 relative pointer-events-none">
                     {gameState.discard.slice(-3).map((card, i) => (
                       <div key={card.id} style={{ zIndex: i }}>
-                        <TarotCard card={card} disabled enableHoverPreview={false} />
+                        <TarotCard card={card} disabled enableHoverPreview={false} inPile />
                       </div>
                     ))}
                     {gameState.discard.length > 3 && (
@@ -1512,7 +1514,7 @@ export function TarotGame() {
                     )}
                   </div>
                 )}
-              </div>
+              </button>
               {gameState.discard.length > 0 && (
                 <span className="text-xs text-muted-foreground">Click to view all</span>
               )}

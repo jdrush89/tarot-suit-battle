@@ -15,6 +15,7 @@ interface TarotCardProps {
   showEffect?: boolean;
   isProtecting?: boolean;
   enableHoverPreview?: boolean;
+  inPile?: boolean;
 }
 
 const suitColors: Record<string, string> = {
@@ -51,7 +52,7 @@ function getMinorCardDisplay(card: MinorArcanaCard): string {
   return card.rank;
 }
 
-export function TarotCard({ card, onClick, disabled, selected, small, showEffect, isProtecting, enableHoverPreview = true }: TarotCardProps) {
+export function TarotCard({ card, onClick, disabled, selected, small, showEffect, isProtecting, enableHoverPreview = true, inPile }: TarotCardProps) {
   const isMajor = card.type === 'major';
   const suit = card.type === 'minor' ? (card.changedSuit || card.suit) : null;
   const originalSuit = card.type === 'minor' ? card.suit : null;
@@ -69,8 +70,8 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
         isMajor ? 'border-accent bg-card' : suitColors[suit!],
         !isMajor && suitBgColors[suit!],
         selected && 'ring-2 ring-accent ring-offset-2 ring-offset-background',
-        disabled && !small && 'opacity-50 cursor-not-allowed',
-        disabled && small && 'cursor-not-allowed',
+        disabled && !small && !inPile && 'opacity-50 cursor-not-allowed',
+        disabled && (small || inPile) && 'cursor-not-allowed',
         !disabled && 'cursor-pointer hover:shadow-xl'
       )}
     >
