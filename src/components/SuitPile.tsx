@@ -1,4 +1,4 @@
-import { MinorArcanaCard, Suit, calculatePileScore, isPileProtected, isSuitBlocked, GameState } from '@/lib/tarot';
+import { MinorArcanaCard, Suit, calculatePileScore, isPileProtected, isSuitBlocked, GameState, RuleSet } from '@/lib/tarot';
 import { TarotCard } from './TarotCard';
 import { cn } from '@/lib/utils';
 import { Shield, Prohibit } from '@phosphor-icons/react';
@@ -10,6 +10,7 @@ interface SuitPileProps {
   currentPlayer: 1 | 2;
   gameState: GameState;
   targetToWin: number;
+  ruleSet?: RuleSet;
 }
 
 const suitInfo: Record<Suit, { symbol: string; color: string }> = {
@@ -19,7 +20,7 @@ const suitInfo: Record<Suit, { symbol: string; color: string }> = {
   Swords: { symbol: '⚔️', color: 'text-[oklch(0.5_0.1_220)]' },
 };
 
-export function SuitPile({ suit, player1Cards, player2Cards, gameState, targetToWin }: SuitPileProps) {
+export function SuitPile({ suit, player1Cards, player2Cards, gameState, targetToWin, ruleSet = 'apprentice' }: SuitPileProps) {
   const { symbol, color } = suitInfo[suit];
   const p1Score = calculatePileScore(player1Cards);
   const p2Score = calculatePileScore(player2Cards);
@@ -96,7 +97,7 @@ export function SuitPile({ suit, player1Cards, player2Cards, gameState, targetTo
             ) : (
               player1Cards.slice(-3).map((card, i) => (
                 <div key={card.id} style={{ zIndex: i }}>
-                  <TarotCard card={card} small disabled />
+                  <TarotCard card={card} small disabled ruleSet={ruleSet} />
                 </div>
               ))
             )}
@@ -111,7 +112,7 @@ export function SuitPile({ suit, player1Cards, player2Cards, gameState, targetTo
             ) : (
               player2Cards.slice(-3).map((card, i) => (
                 <div key={card.id} style={{ zIndex: i }}>
-                  <TarotCard card={card} small disabled />
+                  <TarotCard card={card} small disabled ruleSet={ruleSet} />
                 </div>
               ))
             )}

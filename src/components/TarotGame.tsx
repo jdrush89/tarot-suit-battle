@@ -2315,6 +2315,7 @@ export function TarotGame() {
                       onClick={gameState.pendingAction?.type === 'draw_choice' && (gameMode !== 'ai' || gameState.currentPlayer === 1) ? () => handleDrawFaceUp(card.id) : undefined}
                       disabled={gameState.pendingAction?.type !== 'draw_choice' || (gameMode === 'ai' && gameState.currentPlayer === 2)}
                       showEffect
+                      ruleSet={gameState.ruleSet}
                     />
                   </div>
                 ))}
@@ -2372,7 +2373,8 @@ export function TarotGame() {
                       disabled 
                       enableHoverPreview={true} 
                       inPile 
-                      showEffect={gameState.discard[gameState.discard.length - 1].type === 'major'} 
+                      showEffect
+                      ruleSet={gameState.ruleSet}
                     />
                     {gameState.discard.length > 1 && (
                       <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-muted text-muted-foreground text-xs px-2 py-0.5 rounded-full">
@@ -2408,7 +2410,7 @@ export function TarotGame() {
                 {gameState.lastOpponentPlay && (
                   <div className="flex flex-col items-center gap-1">
                     <span className="text-xs text-muted-foreground">Played</span>
-                    <TarotCard card={gameState.lastOpponentPlay} small disabled />
+                    <TarotCard card={gameState.lastOpponentPlay} small disabled ruleSet={gameState.ruleSet} />
                   </div>
                 )}
                 {gameState.lastOpponentDraw && (
@@ -2420,7 +2422,7 @@ export function TarotGame() {
                         <span className="text-[10px] text-muted-foreground mt-1">(blind)</span>
                       </div>
                     ) : (
-                      <TarotCard card={gameState.lastOpponentDraw} small disabled />
+                      <TarotCard card={gameState.lastOpponentDraw} small disabled ruleSet={gameState.ruleSet} />
                     )}
                   </div>
                 )}
@@ -2457,6 +2459,7 @@ export function TarotGame() {
                 currentPlayer={gameState.currentPlayer}
                 gameState={gameState}
                 targetToWin={gameState.targetToWin}
+                ruleSet={gameState.ruleSet}
               />
             </div>
           ))}
@@ -2511,6 +2514,7 @@ export function TarotGame() {
                       small
                       onClick={() => handleCardInPlaySelection({ card, suit, player })}
                       disabled={isProtected || !isTemperanceValid}
+                      ruleSet={gameState.ruleSet}
                     />
                     <div className="text-[10px] text-center text-muted-foreground mt-1">
                       P{player}
@@ -2533,7 +2537,7 @@ export function TarotGame() {
             <div className="flex flex-wrap gap-4 justify-center">
               {currentPlayer.hand.filter(isMinorArcana).map(card => (
                 <div key={card.id} className="flex flex-col items-center gap-2">
-                  <TarotCard card={card} small disabled />
+                  <TarotCard card={card} small disabled ruleSet={gameState.ruleSet} />
                   <div className="flex gap-1">
                     {ALL_SUITS.filter(s => s !== card.suit).map(suit => (
                       <Button 
@@ -2585,6 +2589,8 @@ export function TarotGame() {
                         });
                       }}
                       selected={isSelected}
+                      showEffect
+                      ruleSet={gameState.ruleSet}
                     />
                     {isSelected && (
                       <div className="absolute -top-2 -right-2 bg-primary text-primary-foreground rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold">
@@ -2653,7 +2659,8 @@ export function TarotGame() {
                     key={card.id} 
                     card={card} 
                     onClick={() => handleWorldPick(card)}
-                    showEffect={card.type === 'major'}
+                    showEffect
+                    ruleSet={gameState.ruleSet}
                   />
                 ))}
               </div>
@@ -2691,6 +2698,7 @@ export function TarotGame() {
                   key={card.id} 
                   card={card} 
                   onClick={() => handleMinor6Increase(card)}
+                  showEffect
                   ruleSet={gameState.ruleSet}
                 />
               ))}
@@ -2751,7 +2759,6 @@ export function TarotGame() {
                 {currentPlayer.hand.map(card => {
                   const isSelectedForDiscard = selectedForDiscard.has(card.id);
                   const isFoolMode = gameState.pendingAction?.type === 'fool_discard';
-                  const isCourtCardInHand = card.type === 'minor' && ['Daughter', 'Son', 'Mother', 'Father'].includes(card.rank);
                   
                   return (
                     <div key={card.id} className="relative">
@@ -2778,7 +2785,7 @@ export function TarotGame() {
                         }}
                         disabled={!canPlayCard(card) && !isFoolMode}
                         selected={selectedCard?.id === card.id || isSelectedForDiscard}
-                        showEffect={card.type === 'major' || isCourtCardInHand}
+                        showEffect
                         ruleSet={gameState.ruleSet}
                       />
                       {isSelectedForDiscard && (
@@ -2879,7 +2886,7 @@ export function TarotGame() {
                   card={card} 
                   disabled={gameState.pendingAction?.type !== 'lovers_take'}
                   onClick={gameState.pendingAction?.type === 'lovers_take' ? () => handleLoversTake(card) : undefined}
-                  showEffect={card.type === 'major'} 
+                  showEffect
                   ruleSet={gameState.ruleSet}
                 />
               ))}
@@ -2949,7 +2956,7 @@ export function TarotGame() {
                         </div>
                       ) : entry.card && (
                         <div className="flex-shrink-0">
-                          <TarotCard card={entry.card} small disabled />
+                          <TarotCard card={entry.card} small disabled ruleSet={gameState.ruleSet} />
                         </div>
                       )}
                     </div>
@@ -2976,7 +2983,7 @@ export function TarotGame() {
             <div className="max-h-[55vh] overflow-y-auto py-4">
               <div className="flex flex-wrap gap-3 justify-center">
                 {[...gameState.discard].reverse().map((card) => (
-                  <TarotCard key={card.id} card={card} disabled showEffect={card.type === 'major'} />
+                  <TarotCard key={card.id} card={card} disabled showEffect ruleSet={gameState.ruleSet} />
                 ))}
               </div>
               {gameState.discard.length === 0 && (

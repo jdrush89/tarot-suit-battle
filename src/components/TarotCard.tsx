@@ -6,6 +6,19 @@ import { MAJOR_ARCANA_ICONS } from './MajorArcanaIcons';
 import { COURT_CARD_ICONS } from './CourtCardIcons';
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 
+const MINOR_ARCANA_DESCRIPTIONS: Record<string, string> = {
+  'Ace': 'The beginning of new potential',
+  '2': 'Balance and duality',
+  '3': 'Growth and expansion',
+  '4': 'Stability and foundation',
+  '5': 'Challenge and change',
+  '6': 'Harmony and cooperation',
+  '7': 'Reflection and assessment',
+  '8': 'Movement and progress',
+  '9': 'Culmination and attainment',
+  '10': 'Completion and fulfillment',
+};
+
 interface TarotCardProps {
   card: TarotCardType;
   onClick?: () => void;
@@ -69,6 +82,13 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
     return ruleSet === 'wizard' ? MINOR_ARCANA_EFFECTS_WIZARD[rank] : null;
   };
   
+  const getMinorDescription = (rank: string) => {
+    if (ruleSet === 'wizard' && MINOR_ARCANA_EFFECTS_WIZARD[rank]) {
+      return MINOR_ARCANA_EFFECTS_WIZARD[rank];
+    }
+    return MINOR_ARCANA_DESCRIPTIONS[rank] || null;
+  };
+  
   const cardElement = (
     <motion.button
       onClick={onClick}
@@ -116,6 +136,11 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
                   </div>
                 )}
               </>
+            )}
+            {!isCourtCard(card) && showEffect && !small && getMinorDescription(card.rank) && (
+              <div className="text-[9px] text-card-foreground text-center leading-tight mt-1">
+                {getMinorDescription(card.rank)}
+              </div>
             )}
             {hasChangedSuit && !small && (
               <div className="text-xs text-accent flex items-center gap-0.5">
@@ -223,6 +248,11 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
                 {!isCourtCard(card as MinorArcanaCard) && ruleSet === 'wizard' && getMinorWizardEffect((card as MinorArcanaCard).rank) && (
                   <div className="text-sm text-card-foreground/90 text-center leading-snug px-2 mt-2 max-w-[200px]">
                     {getMinorWizardEffect((card as MinorArcanaCard).rank)}
+                  </div>
+                )}
+                {!isCourtCard(card as MinorArcanaCard) && ruleSet !== 'wizard' && getMinorDescription((card as MinorArcanaCard).rank) && (
+                  <div className="text-sm text-card-foreground/90 text-center leading-snug px-2 mt-2 max-w-[200px]">
+                    {getMinorDescription((card as MinorArcanaCard).rank)}
                   </div>
                 )}
               </div>
