@@ -96,9 +96,9 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
             )}
             {isCourtCard(card) && !small && (
               <>
-                <div className="text-xs text-muted-foreground">{card.rank}</div>
+                <div className="text-xs text-card-foreground/90 font-medium">{card.rank}</div>
                 {showEffect && (
-                  <div className="text-[9px] text-card-foreground/80 text-center leading-tight mt-1">
+                  <div className="text-[9px] text-card-foreground text-center leading-tight mt-1">
                     {COURT_CARD_EFFECTS[card.rank]}
                   </div>
                 )}
@@ -150,30 +150,61 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
     </motion.button>
   );
 
-  if (isMajor && enableHoverPreview) {
+  if (enableHoverPreview) {
+    const suit = card.type === 'minor' ? (card.changedSuit || card.suit) : null;
+    
     return (
       <HoverCard openDelay={200} closeDelay={100}>
         <HoverCardTrigger asChild>
           {cardElement}
         </HoverCardTrigger>
-        <HoverCardContent className="w-auto p-0 border-accent" side="top" align="center">
-          <div className="flex flex-col items-center rounded-lg border-2 border-accent bg-card p-4 shadow-xl min-w-[160px]">
-            <div className="font-bold text-accent text-xl mb-2">
-              {card.number}
-            </div>
-            <div className="flex flex-col items-center">
-              {(() => {
-                const IconComponent = MAJOR_ARCANA_ICONS[card.number];
-                return IconComponent ? <IconComponent size={64} /> : null;
-              })()}
-              <div className="text-center font-display text-lg text-card-foreground mt-2">
-                {card.name}
+        <HoverCardContent className={cn("w-auto p-0", isMajor ? "border-accent" : suit ? suitColors[suit] : "")} side="top" align="center">
+          {isMajor ? (
+            <div className="flex flex-col items-center rounded-lg border-2 border-accent bg-card p-4 shadow-xl min-w-[160px]">
+              <div className="font-bold text-accent text-xl mb-2">
+                {card.number}
+              </div>
+              <div className="flex flex-col items-center">
+                {(() => {
+                  const IconComponent = MAJOR_ARCANA_ICONS[card.number];
+                  return IconComponent ? <IconComponent size={64} /> : null;
+                })()}
+                <div className="text-center font-display text-lg text-card-foreground mt-2">
+                  {card.name}
+                </div>
+              </div>
+              <div className="text-sm text-card-foreground text-center leading-snug px-2 mt-3 max-w-[200px]">
+                {MAJOR_ARCANA_EFFECTS[card.number]}
               </div>
             </div>
-            <div className="text-sm text-card-foreground text-center leading-snug px-2 mt-3 max-w-[200px]">
-              {MAJOR_ARCANA_EFFECTS[card.number]}
+          ) : (
+            <div className={cn("flex flex-col items-center rounded-lg border-2 p-4 shadow-xl min-w-[160px]", suit ? suitColors[suit] : "", suit ? suitBgColors[suit] : "bg-card")}>
+              <div className={cn("font-bold text-xl mb-2 text-card-foreground flex items-center gap-1")}>
+                {getMinorCardDisplay(card as MinorArcanaCard)}
+                {suitSymbols[suit!]}
+              </div>
+              <div className="flex flex-col items-center">
+                {isCourtCard(card as MinorArcanaCard) ? (
+                  (() => {
+                    const CourtIcon = COURT_CARD_ICONS[(card as MinorArcanaCard).rank];
+                    return CourtIcon ? <CourtIcon size={64} suitColor={suitColorValues[suit!]} /> : null;
+                  })()
+                ) : (
+                  <div className="text-5xl">
+                    {suitSymbols[suit!]}
+                  </div>
+                )}
+                {isCourtCard(card as MinorArcanaCard) && (
+                  <>
+                    <div className="text-base font-display text-card-foreground mt-2">{(card as MinorArcanaCard).rank}</div>
+                    <div className="text-sm text-card-foreground/90 text-center leading-snug px-2 mt-2 max-w-[200px]">
+                      {COURT_CARD_EFFECTS[(card as MinorArcanaCard).rank]}
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
-          </div>
+          )}
         </HoverCardContent>
       </HoverCard>
     );
