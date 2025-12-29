@@ -193,6 +193,7 @@ export function TarotGame() {
   const [showOpponentHand, setShowOpponentHand] = useState(false);
   const [isAIThinking, setIsAIThinking] = useState(false);
   const [showGameLog, setShowGameLog] = useState(false);
+  const [showDiscardPile, setShowDiscardPile] = useState(false);
 
   const isAITurn = gameMode === 'ai' && gameState.currentPlayer === 2 && gameState.phase !== 'gameOver';
 
@@ -1117,20 +1118,26 @@ export function TarotGame() {
       const playerIdx = prev.currentPlayer - 1;
       let newState: GameState = { ...prev, pendingAction: undefined };
       
+      const cardToPlay = newState.players[playerIdx].hand.find(c => c.id === cardId);
+      if (!cardToPlay || !isMinorArcana(cardToPlay)) {
+        return prev;
+      }
+      
+      const modifiedCard: MinorArcanaCard = { ...cardToPlay, changedSuit: newSuit };
+      
       newState.players = [...newState.players] as [typeof newState.players[0], typeof newState.players[1]];
       newState.players[playerIdx] = {
         ...newState.players[playerIdx],
-        hand: newState.players[playerIdx].hand.map(c =>
-          c.id === cardId && isMinorArcana(c) ? { ...c, changedSuit: newSuit } : c
-        ),
+        hand: newState.players[playerIdx].hand.filter(c => c.id !== cardId),
       };
       
-      setMessage(`Changed card's suit to ${newSuit}`);
-      newState = endTurnWithDraw(newState);
-      setMessage(`Player ${newState.currentPlayer}'s turn`);
+      setMessage(`The Star: Playing ${getCardDisplayName(modifiedCard)}`);
+      
+      newState = playMinorCard(modifiedCard, newState, false);
+      
       return newState;
     });
-  }, [endTurnWithDraw]);
+  }, [playMinorCard]);
 
   const handleCancelWithMagician = useCallback(() => {
     setGameState(prev => {
@@ -1170,6 +1177,7 @@ export function TarotGame() {
     setShowOpponentHand(false);
     setIsAIThinking(false);
     setShowGameLog(false);
+    setShowDiscardPile(false);
   }, []);
 
   const handleBackToMenu = useCallback(() => {
@@ -1479,21 +1487,35 @@ export function TarotGame() {
                 <Stack size={18} weight="duotone" />
                 <span className="font-display">Discard Pile ({gameState.discard.length})</span>
               </div>
-              <div className="flex gap-1">
+              <div 
+                className={cn(
+                  "flex gap-1",
+                  gameState.discard.length > 0 && "cursor-pointer hover:opacity-80 transition-opacity"
+                )}
+                onClick={() => gameState.discard.length > 0 && setShowDiscardPile(true)}
+              >
                 {gameState.discard.length === 0 ? (
                   <div className="h-48 w-32 rounded-lg border border-dashed border-border/50 flex items-center justify-center text-sm text-muted-foreground">
                     Empty
                   </div>
                 ) : (
-                  <div className="flex -space-x-20">
+                  <div className="flex -space-x-20 relative">
                     {gameState.discard.slice(-3).map((card, i) => (
                       <div key={card.id} style={{ zIndex: i }}>
-                        <TarotCard card={card} disabled />
+                        <TarotCard card={card} disabled enableHoverPreview={false} />
                       </div>
                     ))}
+                    {gameState.discard.length > 3 && (
+                      <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-muted text-muted-foreground text-xs px-2 py-0.5 rounded-full">
+                        +{gameState.discard.length - 3} more
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
+              {gameState.discard.length > 0 && (
+                <span className="text-xs text-muted-foreground">Click to view all</span>
+              )}
             </div>
           </div>
 
@@ -1883,6 +1905,32 @@ export function TarotGame() {
             </div>
             <div className="flex justify-center">
               <Button onClick={() => setShowGameLog(false)}>Close</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={showDiscardPile} onOpenChange={setShowDiscardPile}>
+          <DialogContent className="max-w-3xl max-h-[80vh]">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <Stack size={20} /> Discard Pile ({gameState.discard.length} cards)
+              </DialogTitle>
+              <DialogDescription>
+                All discarded cards (newest first)
+              </DialogDescription>
+            </DialogHeader>
+            <div className="max-h-[55vh] overflow-y-auto py-4">
+              <div className="flex flex-wrap gap-3 justify-center">
+                {[...gameState.discard].reverse().map((card) => (
+                  <TarotCard key={card.id} card={card} disabled showEffect={card.type === 'major'} />
+                ))}
+              </div>
+              {gameState.discard.length === 0 && (
+                <p className="text-muted-foreground text-center text-sm">Discard pile is empty</p>
+              )}
+            </div>
+            <div className="flex justify-center">
+              <Button onClick={() => setShowDiscardPile(false)}>Close</Button>
             </div>
           </DialogContent>
         </Dialog>

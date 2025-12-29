@@ -1,9 +1,10 @@
-import { TarotCard as TarotCardType, MinorArcanaCard, getCardDisplayName, isCourtCard, MAJOR_ARCANA_EFFECTS, COURT_CARD_EFFECTS } from '@/lib/tarot';
+import { TarotCard as TarotCardType, MinorArcanaCard, isCourtCard, MAJOR_ARCANA_EFFECTS, COURT_CARD_EFFECTS } from '@/lib/tarot';
 import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import { ArrowsClockwise, Minus, Plus, Shield } from '@phosphor-icons/react';
 import { MAJOR_ARCANA_ICONS } from './MajorArcanaIcons';
 import { COURT_CARD_ICONS } from './CourtCardIcons';
+import { HoverCard, HoverCardContent, HoverCardTrigger } from '@/components/ui/hover-card';
 
 interface TarotCardProps {
   card: TarotCardType;
@@ -13,6 +14,7 @@ interface TarotCardProps {
   small?: boolean;
   showEffect?: boolean;
   isProtecting?: boolean;
+  enableHoverPreview?: boolean;
 }
 
 const suitColors: Record<string, string> = {
@@ -49,13 +51,13 @@ function getMinorCardDisplay(card: MinorArcanaCard): string {
   return card.rank;
 }
 
-export function TarotCard({ card, onClick, disabled, selected, small, showEffect, isProtecting }: TarotCardProps) {
+export function TarotCard({ card, onClick, disabled, selected, small, showEffect, isProtecting, enableHoverPreview = true }: TarotCardProps) {
   const isMajor = card.type === 'major';
   const suit = card.type === 'minor' ? (card.changedSuit || card.suit) : null;
   const originalSuit = card.type === 'minor' ? card.suit : null;
   const hasChangedSuit = card.type === 'minor' && card.changedSuit && card.changedSuit !== card.suit;
   
-  return (
+  const cardElement = (
     <motion.button
       onClick={onClick}
       disabled={disabled}
@@ -146,6 +148,37 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
       )}
     </motion.button>
   );
+
+  if (isMajor && enableHoverPreview) {
+    return (
+      <HoverCard openDelay={200} closeDelay={100}>
+        <HoverCardTrigger asChild>
+          {cardElement}
+        </HoverCardTrigger>
+        <HoverCardContent className="w-auto p-0 border-accent" side="top" align="center">
+          <div className="flex flex-col items-center rounded-lg border-2 border-accent bg-card p-4 shadow-xl min-w-[160px]">
+            <div className="font-bold text-accent text-xl mb-2">
+              {card.number}
+            </div>
+            <div className="flex flex-col items-center">
+              {(() => {
+                const IconComponent = MAJOR_ARCANA_ICONS[card.number];
+                return IconComponent ? <IconComponent size={64} /> : null;
+              })()}
+              <div className="text-center font-display text-lg text-card-foreground mt-2">
+                {card.name}
+              </div>
+            </div>
+            <div className="text-sm text-card-foreground text-center leading-snug px-2 mt-3 max-w-[200px]">
+              {MAJOR_ARCANA_EFFECTS[card.number]}
+            </div>
+          </div>
+        </HoverCardContent>
+      </HoverCard>
+    );
+  }
+
+  return cardElement;
 }
 
 export function CardBack({ small }: { small?: boolean }) {

@@ -25,6 +25,20 @@ A strategic two-player card game using a standard tarot deck where players compe
 - Progression: Turn ends → Player picks from always-visible face-up card area OR draws from deck → Card added to hand → Face-up pool refilled → Next player's turn
 - Success criteria: Face-up pool maintains 4 cards, player can see all face-up cards at all times
 
+### Discard Pile Viewing
+- Functionality: Clickable discard pile showing top 3 cards, opens dialog to view full pile contents
+- Purpose: Allows strategic planning based on what cards are no longer in play
+- Trigger: Click on discard pile stack
+- Progression: Click pile → Dialog opens → Shows all discarded cards (newest first) → Close dialog
+- Success criteria: Full discard pile visible in scrollable dialog, clear card representations
+
+### Major Arcana Preview
+- Functionality: Hovering on any Major Arcana card shows a larger, more detailed preview
+- Purpose: Improves readability of Major Arcana effects, especially on small cards
+- Trigger: Mouse hover on any Major Arcana card (in hand, piles, discard, AI turn display, game log)
+- Progression: Hover → Preview appears → Shows full card art, name, and effect description → Hover out → Preview closes
+- Success criteria: Preview appears quickly (200ms delay), shows complete effect text
+
 ### Game Log & Opponent Actions
 - Functionality: Track all plays and draws in a viewable log; display opponent's last played card and drawn card prominently
 - Purpose: Enables players to understand what opponents did during their turn, especially in AI mode where the turn happens automatically
@@ -57,7 +71,7 @@ Each Major Arcana has a unique effect:
 - **Temperance (XIV)**: Take a card from a suit where opponent leads
 - **The Devil (XV)**: Swap hands with opponent
 - **The Tower (XVI)**: Double any card's value in play
-- **The Star (XVII)**: Change a card in hand to a different suit
+- **The Star (XVII)**: Change a card's suit and play it immediately
 - **The Moon (XVIII)**: Reduce target to win by 1
 - **The Sun (XIX)**: Increase target to win by 1
 - **Judgement (XX)**: Discard ALL cards of one suit from both piles
