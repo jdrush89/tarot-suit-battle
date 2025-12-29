@@ -42,7 +42,7 @@ export interface Player {
 export interface PendingAction {
   type: 'fool_discard' | 'daughter_choice' | 'high_priestess_suit' | 'emperor_swap' | 
         'hierophant_halve' | 'strength_play' | 'death_discard' | 'temperance_take' |
-        'tower_double' | 'star_suit' | 'judgment_suit' | 'select_cards_discard';
+        'tower_double' | 'star_suit' | 'judgment_suit' | 'select_cards_discard' | 'draw_choice';
   card?: TarotCard;
   strengthPlaysRemaining?: number;
   cardToModify?: MinorArcanaCard;
@@ -66,6 +66,7 @@ export interface GameState {
   viewingOpponentHand?: boolean;
   lastPlayedMajor?: MajorArcanaCard;
   canCancelWithMagician?: boolean;
+  faceUpCards: TarotCard[];
 }
 
 const SUITS: Suit[] = ['Cups', 'Wands', 'Pentacles', 'Swords'];
@@ -121,9 +122,9 @@ export const MAJOR_ARCANA_EFFECTS: Record<number, string> = {
 
 export const COURT_CARD_EFFECTS: Record<string, string> = {
   Daughter: 'Worth 1 or 10 (your choice)',
-  Son: 'Worth smallest card in pile',
+  Son: 'Worth smallest card in pile (0 if alone)',
   Mother: 'Protects pile from Major Arcana',
-  Father: 'Worth largest card in pile',
+  Father: 'Worth largest card in pile (0 if alone)',
 };
 
 export function createDeck(): TarotCard[] {
@@ -232,7 +233,7 @@ export function calculateCardValue(card: MinorArcanaCard, pileCards: MinorArcana
     if (numericCards.length > 0) {
       baseValue = Math.min(...numericCards.map(c => c.value));
     } else {
-      baseValue = 1;
+      baseValue = 0;
     }
   } else if (card.rank === 'Mother') {
     baseValue = 0;
@@ -243,7 +244,7 @@ export function calculateCardValue(card: MinorArcanaCard, pileCards: MinorArcana
     if (numericCards.length > 0) {
       baseValue = Math.max(...numericCards.map(c => c.value));
     } else {
-      baseValue = 10;
+      baseValue = 0;
     }
   }
   
@@ -332,6 +333,13 @@ export function createInitialState(): GameState {
     player2Hand.push(deck.pop()!);
   }
   
+  const faceUpCards: TarotCard[] = [];
+  for (let i = 0; i < 4; i++) {
+    if (deck.length > 0) {
+      faceUpCards.push(deck.pop()!);
+    }
+  }
+  
   return {
     phase: 'opening',
     deck,
@@ -361,7 +369,41 @@ export function createInitialState(): GameState {
     protectedPiles: [],
     hermitTurnsRemaining: 0,
     targetToWin: 21,
+    faceUpCards,
   };
+}
+
+export function refillFaceUpCards(state: GameState): GameState {
+  let deck = [...state.deck];
+  let discard = [...state.discard];
+  const faceUpCards = [...state.faceUpCards];
+  
+  while (faceUpCards.length < 4 && (deck.length > 0 || discard.length > 0)) {
+    if (deck.length === 0) {
+      deck = shuffle(discard);
+      discard = [];
+    }
+    if (deck.length > 0) {
+      faceUpCards.push(deck.pop()!);
+    }
+  }
+  
+  return { ...state, deck, discard, faceUpCards };
+}
+
+export function takeFaceUpCard(state: GameState, cardId: string): { card: TarotCard | null; newState: GameState } {
+  const cardIndex = state.faceUpCards.findIndex(c => c.id === cardId);
+  if (cardIndex === -1) {
+    return { card: null, newState: state };
+  }
+  
+  const card = state.faceUpCards[cardIndex];
+  const faceUpCards = state.faceUpCards.filter(c => c.id !== cardId);
+  let newState = { ...state, faceUpCards };
+  
+  newState = refillFaceUpCards(newState);
+  
+  return { card, newState };
 }
 
 export function hasMinorCard(hand: TarotCard[]): boolean {

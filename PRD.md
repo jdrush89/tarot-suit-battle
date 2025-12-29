@@ -15,14 +15,21 @@ A strategic two-player card game using a standard tarot deck where players compe
 - Functionality: 78-card tarot deck with Minor Arcana (A-10 + Court cards) and Major Arcana
 - Purpose: Complete tarot deck for strategic gameplay
 - Trigger: Game initialization
-- Progression: Shuffle deck → Deal 5 each → Play cards → Draw → Win condition check
+- Progression: Shuffle deck → Deal 5 each → Deal 4 face-up cards → Play cards → Choose draw (face-up or deck) → Win condition check
 - Success criteria: All cards properly valued and playable
+
+### Draw System
+- Functionality: After playing or passing, player chooses to draw from 4 face-up cards or blindly from deck
+- Purpose: Adds strategic element to draw phase, allowing informed card selection
+- Trigger: End of each turn during playing phase
+- Progression: Turn ends → Show draw choice UI → Player picks face-up card OR draws from deck → Card added to hand → Face-up pool refilled → Next player's turn
+- Success criteria: Face-up pool maintains 4 cards, player can see and select any face-up card
 
 ### Court Card Abilities
 - **Daughter**: Worth 1 or 10, player chooses when played
-- **Son**: Worth the same as the smallest numeric card on that pile
+- **Son**: Worth the same as the smallest numeric card on that pile (0 if alone)
 - **Mother**: Worth 0 but protects the pile from opponent's Major Arcana effects
-- **Father**: Worth the same as the largest numeric card on that pile
+- **Father**: Worth the same as the largest numeric card on that pile (0 if alone)
 
 ### Major Arcana System (22 cards)
 Each Major Arcana has a unique effect:

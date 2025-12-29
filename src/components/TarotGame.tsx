@@ -27,6 +27,8 @@ import {
   shuffle,
   ALL_SUITS,
   getEffectiveSuit,
+  takeFaceUpCard,
+  refillFaceUpCards,
 } from '@/lib/tarot';
 import { cn } from '@/lib/utils';
 import { ArrowClockwise, Play, HandPalm, Eye, X, Check, Lightning, Robot, Users } from '@phosphor-icons/react';
@@ -221,24 +223,55 @@ export function TarotGame() {
     return newState;
   }, []);
 
-  const endTurnWithDraw = useCallback((state: GameState): GameState => {
+  const promptDrawChoice = useCallback((state: GameState): GameState => {
+    setMessage('Choose a card to draw');
+    return {
+      ...state,
+      pendingAction: { type: 'draw_choice' },
+    };
+  }, []);
+
+  const completeDrawChoice = useCallback((state: GameState, card: TarotCardType): GameState => {
     const playerIdx = state.currentPlayer - 1;
-    const drawResult = drawCard(state);
-    let newState = drawResult.newState;
+    let newState: GameState = { ...state, pendingAction: undefined };
     
-    if (drawResult.card) {
-      newState = {
-        ...newState,
-        players: [...newState.players] as [typeof newState.players[0], typeof newState.players[1]],
-      };
-      newState.players[playerIdx] = {
-        ...newState.players[playerIdx],
-        hand: [...newState.players[playerIdx].hand, drawResult.card],
-      };
-    }
+    newState.players = [...newState.players] as [typeof newState.players[0], typeof newState.players[1]];
+    newState.players[playerIdx] = {
+      ...newState.players[playerIdx],
+      hand: [...newState.players[playerIdx].hand, card],
+    };
     
-    return advanceTurn(newState);
+    newState = advanceTurn(newState);
+    setMessage(`Player ${newState.currentPlayer}'s turn`);
+    return newState;
   }, [advanceTurn]);
+
+  const handleDrawFromDeck = useCallback(() => {
+    setGameState(prev => {
+      const drawResult = drawCard(prev);
+      if (!drawResult.card) {
+        setMessage('No cards to draw!');
+        return advanceTurn({ ...prev, pendingAction: undefined });
+      }
+      let newState = refillFaceUpCards(drawResult.newState);
+      return completeDrawChoice(newState, drawResult.card);
+    });
+  }, [advanceTurn, completeDrawChoice]);
+
+  const handleDrawFaceUp = useCallback((cardId: string) => {
+    setGameState(prev => {
+      const result = takeFaceUpCard(prev, cardId);
+      if (!result.card) {
+        setMessage('Card not available!');
+        return prev;
+      }
+      return completeDrawChoice(result.newState, result.card);
+    });
+  }, [completeDrawChoice]);
+
+  const endTurnWithDraw = useCallback((state: GameState): GameState => {
+    return promptDrawChoice(state);
+  }, [promptDrawChoice]);
 
   const handleOpeningCardSelect = useCallback((card: TarotCardType) => {
     if (card.type !== 'minor') return;
@@ -1172,6 +1205,22 @@ export function TarotGame() {
         return;
       }
 
+      if (gameState.pendingAction?.type === 'draw_choice') {
+        if (gameState.faceUpCards.length > 0 && Math.random() > 0.3) {
+          const bestCard = gameState.faceUpCards.reduce((best, card) => {
+            if (isMinorArcana(card) && (!best || (isMinorArcana(best) && card.value > best.value))) {
+              return card;
+            }
+            return best;
+          }, gameState.faceUpCards[0]);
+          handleDrawFaceUp(bestCard.id);
+        } else {
+          handleDrawFromDeck();
+        }
+        setIsAIThinking(false);
+        return;
+      }
+
       const move = getAIMove(gameState);
       
       if (move.action === 'play') {
@@ -1184,7 +1233,7 @@ export function TarotGame() {
     };
 
     runAITurn();
-  }, [isAITurn, isAIThinking, gameState, handleOpeningCardSelect, handleSkipOpening, handleDaughterChoice, handleSuitSelection, handleCardInPlaySelection, handlePlayCard, handlePass, handleStarSuitChange, endTurnWithDraw]);
+  }, [isAITurn, isAIThinking, gameState, handleOpeningCardSelect, handleSkipOpening, handleDaughterChoice, handleSuitSelection, handleCardInPlaySelection, handlePlayCard, handlePass, handleStarSuitChange, endTurnWithDraw, handleDrawFromDeck, handleDrawFaceUp]);
 
   const canPlayCard = (card: TarotCardType) => {
     if (gameState.phase === 'opening') {
@@ -1280,6 +1329,11 @@ export function TarotGame() {
           <div className="flex items-center gap-2 text-sm text-muted-foreground">
             <CardBack small />
             <span>{gameState.deck.length}</span>
+          </div>
+          
+          <div className="flex items-center gap-1 text-sm text-muted-foreground">
+            <span className="text-xs">Face-up:</span>
+            <span className="font-bold">{gameState.faceUpCards.length}</span>
           </div>
           
           {gameMode === 'ai' && isAIThinking && (
@@ -1404,6 +1458,48 @@ export function TarotGame() {
               ))}
             </div>
           </div>
+        )}
+
+        {gameState.pendingAction?.type === 'draw_choice' && (gameMode !== 'ai' || gameState.currentPlayer === 1) && (
+          <motion.div 
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mb-6 p-4 rounded-xl border-2 border-accent bg-gradient-to-br from-secondary to-accent/10"
+          >
+            <h3 className="font-display text-lg mb-4 text-center text-foreground">
+              Draw a Card
+            </h3>
+            <div className="flex flex-wrap items-center justify-center gap-6">
+              <div className="flex flex-col items-center gap-2">
+                <p className="text-sm text-muted-foreground mb-2">Choose from face-up cards:</p>
+                <div className="flex gap-3">
+                  {gameState.faceUpCards.map(card => (
+                    <div key={card.id} className="relative group">
+                      <TarotCard
+                        card={card}
+                        onClick={() => handleDrawFaceUp(card.id)}
+                        showEffect={card.type === 'major'}
+                      />
+                    </div>
+                  ))}
+                </div>
+              </div>
+              
+              <div className="flex flex-col items-center gap-2">
+                <p className="text-sm text-muted-foreground mb-2">Or draw blind:</p>
+                <button 
+                  onClick={handleDrawFromDeck}
+                  className="group relative"
+                >
+                  <CardBack />
+                  <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/40 rounded-xl">
+                    <span className="text-white font-bold text-sm">Draw</span>
+                  </div>
+                </button>
+                <span className="text-xs text-muted-foreground">{gameState.deck.length} cards</span>
+              </div>
+            </div>
+          </motion.div>
         )}
         
         <AnimatePresence mode="wait">
