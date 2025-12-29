@@ -1,4 +1,4 @@
-import { MinorArcanaCard, Suit, calculatePileScore, isPileProtected, isSuitBlocked, GameState, RuleSet } from '@/lib/tarot';
+import { MinorArcanaCard, Suit, calculatePileScore, isPileProtected, isSuitBlocked, GameState, RuleSet, getSuitLeader } from '@/lib/tarot';
 import { TarotCard } from './TarotCard';
 import { cn } from '@/lib/utils';
 import { Shield, Prohibit } from '@phosphor-icons/react';
@@ -13,15 +13,15 @@ interface SuitPileProps {
   ruleSet?: RuleSet;
 }
 
-const suitInfo: Record<Suit, { symbol: string; color: string }> = {
-  Cups: { symbol: '🏆', color: 'text-[oklch(0.55_0.2_250)]' },
-  Wands: { symbol: '🪄', color: 'text-[oklch(0.6_0.2_30)]' },
-  Pentacles: { symbol: '⭐', color: 'text-[oklch(0.65_0.18_90)]' },
-  Swords: { symbol: '⚔️', color: 'text-[oklch(0.5_0.1_220)]' },
+const suitInfo: Record<Suit, { symbol: string; color: string; bonus: string }> = {
+  Cups: { symbol: '🏆', color: 'text-[oklch(0.55_0.2_250)]', bonus: '+1 Draw' },
+  Wands: { symbol: '🪄', color: 'text-[oklch(0.6_0.2_30)]', bonus: '-1 Target' },
+  Pentacles: { symbol: '⭐', color: 'text-[oklch(0.65_0.18_90)]', bonus: 'Free Major' },
+  Swords: { symbol: '⚔️', color: 'text-[oklch(0.5_0.1_220)]', bonus: '+1 Play' },
 };
 
 export function SuitPile({ suit, player1Cards, player2Cards, gameState, targetToWin, ruleSet = 'apprentice' }: SuitPileProps) {
-  const { symbol, color } = suitInfo[suit];
+  const { symbol, color, bonus } = suitInfo[suit];
   const p1Score = calculatePileScore(player1Cards);
   const p2Score = calculatePileScore(player2Cards);
   const difference = Math.abs(p1Score - p2Score);
@@ -30,6 +30,7 @@ export function SuitPile({ suit, player1Cards, player2Cards, gameState, targetTo
   const p1Protected = isPileProtected(gameState, suit, 1);
   const p2Protected = isPileProtected(gameState, suit, 2);
   const suitBlocked = isSuitBlocked(gameState, suit);
+  const suitLeader = getSuitLeader(gameState, suit);
   
   return (
     <div className={cn(
@@ -49,6 +50,15 @@ export function SuitPile({ suit, player1Cards, player2Cards, gameState, targetTo
           <span className="text-xs text-destructive">({gameState.blockedSuit?.turnsRemaining})</span>
         )}
       </div>
+      
+      {ruleSet === 'wizard' && (
+        <div className={cn(
+          'text-[10px] px-2 py-0.5 rounded-full',
+          suitLeader ? 'bg-accent/30 text-accent-foreground' : 'bg-muted/50 text-muted-foreground'
+        )}>
+          {suitLeader ? `P${suitLeader}: ${bonus}` : bonus}
+        </div>
+      )}
       
       <div className="flex w-full items-center justify-between gap-4">
         <div className="flex flex-col items-center gap-1 relative">

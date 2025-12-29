@@ -40,6 +40,9 @@ import {
   removePersistentMajor,
   isCourtCard,
   getWizardCostValue,
+  canPlayMajorFree,
+  getWizardSuitBonuses,
+  getWandsTargetModifier,
 } from '@/lib/tarot';
 import { cn } from '@/lib/utils';
 import { ArrowClockwise, Play, HandPalm, Eye, X, Check, Lightning, Robot, Users, ListBullets, CardsThree, Stack, Sparkle, GraduationCap, Star } from '@phosphor-icons/react';
@@ -56,9 +59,11 @@ function getAIMove(state: GameState): { action: 'play'; card: TarotCardType } | 
     isMinorArcana(c) && !isSuitBlocked(state, getEffectiveSuit(c))
   ) as MinorArcanaCard[];
   
+  const hasPentaclesBonus = canPlayMajorFree(state, 2);
+  
   const playableMajorCards = aiHand.filter(c => {
     if (!isMajorArcana(c) || areMajorArcanaBlocked(state)) return false;
-    if (state.ruleSet === 'wizard' && c.number > 0) {
+    if (state.ruleSet === 'wizard' && c.number > 0 && !hasPentaclesBonus) {
       const handWithoutCard = aiHand.filter(h => h.id !== c.id);
       return canPayMajorArcanaCost(handWithoutCard, c.number, state.ruleSet);
     }
@@ -234,6 +239,17 @@ export function TarotGame() {
     
     if (newState.hermitTurnsRemaining > 0) {
       newState.hermitTurnsRemaining = newState.hermitTurnsRemaining - 1;
+    }
+    
+    const wandsModifier = getWandsTargetModifier(newState, state.currentPlayer);
+    if (wandsModifier > 0) {
+      newState.targetToWin = Math.max(1, newState.targetToWin - wandsModifier);
+      newState.gameLog = [...newState.gameLog, { 
+        player: state.currentPlayer, 
+        action: 'effect', 
+        message: `Wands bonus: Target reduced to ${newState.targetToWin}`, 
+        timestamp: Date.now() 
+      }];
     }
     
     newState.currentPlayer = state.currentPlayer === 1 ? 2 : 1;
@@ -692,6 +708,7 @@ export function TarotGame() {
     const playerIdx = state.currentPlayer - 1;
     const opponentIdx = 1 - playerIdx;
     const isWizard = state.ruleSet === 'wizard';
+    const hasPentaclesBonus = canPlayMajorFree(state, state.currentPlayer);
     
     newState.players = [...state.players] as [typeof state.players[0], typeof state.players[1]];
     newState.players[playerIdx] = {
@@ -706,7 +723,9 @@ export function TarotGame() {
     }
     newState.lastPlayedMajor = card;
     
-    const logMessage = `Played ${card.name}`;
+    const logMessage = hasPentaclesBonus && card.number > 0 
+      ? `Played ${card.name} (Pentacles bonus: free)` 
+      : `Played ${card.name}`;
     newState.gameLog = [...newState.gameLog, { 
       player: state.currentPlayer, 
       action: 'play', 
@@ -1133,7 +1152,7 @@ export function TarotGame() {
           return newState;
         });
       } else if (isMajorArcana(card)) {
-        if (gameState.ruleSet === 'wizard' && card.number > 0) {
+        if (gameState.ruleSet === 'wizard' && card.number > 0 && !canPlayMajorFree(gameState, gameState.currentPlayer)) {
           const playerIdx = gameState.currentPlayer - 1;
           const playerHand = gameState.players[playerIdx].hand.filter(c => c.id !== card.id);
           if (!canPayMajorArcanaCost(playerHand, card.number, gameState.ruleSet)) {
@@ -1175,7 +1194,7 @@ export function TarotGame() {
         return newState;
       });
     } else if (isMajorArcana(card)) {
-      if (gameState.ruleSet === 'wizard' && card.number > 0) {
+      if (gameState.ruleSet === 'wizard' && card.number > 0 && !canPlayMajorFree(gameState, gameState.currentPlayer)) {
         const playerIdx = gameState.currentPlayer - 1;
         if (!canPayMajorArcanaCost(gameState.players[playerIdx].hand.filter(c => c.id !== card.id), card.number, gameState.ruleSet)) {
           setMessage(`Not enough numeric cards to pay cost of ${card.number}!`);
@@ -2229,10 +2248,12 @@ export function TarotGame() {
           return false;
         }
         if (card.type === 'major' && gameState.ruleSet === 'wizard' && (card as MajorArcanaCard).number > 0) {
-          const playerIdx = gameState.currentPlayer - 1;
-          const playerHand = gameState.players[playerIdx].hand.filter(c => c.id !== card.id);
-          if (!canPayMajorArcanaCost(playerHand, (card as MajorArcanaCard).number, gameState.ruleSet)) {
-            return false;
+          if (!canPlayMajorFree(gameState, gameState.currentPlayer)) {
+            const playerIdx = gameState.currentPlayer - 1;
+            const playerHand = gameState.players[playerIdx].hand.filter(c => c.id !== card.id);
+            if (!canPayMajorArcanaCost(playerHand, (card as MajorArcanaCard).number, gameState.ruleSet)) {
+              return false;
+            }
           }
         }
         return true;
@@ -2256,10 +2277,12 @@ export function TarotGame() {
         return false;
       }
       if (card.type === 'major' && gameState.ruleSet === 'wizard' && (card as MajorArcanaCard).number > 0) {
-        const playerIdx = gameState.currentPlayer - 1;
-        const playerHand = gameState.players[playerIdx].hand.filter(c => c.id !== card.id);
-        if (!canPayMajorArcanaCost(playerHand, (card as MajorArcanaCard).number, gameState.ruleSet)) {
-          return false;
+        if (!canPlayMajorFree(gameState, gameState.currentPlayer)) {
+          const playerIdx = gameState.currentPlayer - 1;
+          const playerHand = gameState.players[playerIdx].hand.filter(c => c.id !== card.id);
+          if (!canPayMajorArcanaCost(playerHand, (card as MajorArcanaCard).number, gameState.ruleSet)) {
+            return false;
+          }
         }
       }
       return true;
@@ -2363,7 +2386,13 @@ export function TarotGame() {
                 <div className="min-w-0 flex-1">
                   <div className="text-xl font-display">Wizard</div>
                   <div className="text-sm text-muted-foreground font-normal mt-1 whitespace-normal break-words">
-                    To play a Major Arcana, you must discard numeric cards (1-10) that add up to its number or more.
+                    To play a Major Arcana, you must discard cards that add up to its number. Each suit gives a bonus to whoever is currently winning it:
+                  </div>
+                  <div className="text-xs text-muted-foreground/80 font-normal mt-2 grid grid-cols-2 gap-1">
+                    <span>☕ Cups: +1 Draw</span>
+                    <span>⚔️ Swords: +1 Play</span>
+                    <span>🪄 Wands: -1 Target/turn</span>
+                    <span>⭐ Pentacles: Free Major</span>
                   </div>
                 </div>
               </div>
@@ -2398,6 +2427,29 @@ export function TarotGame() {
               <Sparkle size={14} weight="fill" />
               Wizard Mode
             </div>
+          )}
+          
+          {gameState.ruleSet === 'wizard' && gameState.phase === 'playing' && (
+            (() => {
+              const bonuses = getWizardSuitBonuses(gameState, gameState.currentPlayer);
+              const activeBonuses: string[] = [];
+              if (bonuses.cups) activeBonuses.push('☕ Cups: +1 Draw');
+              if (bonuses.swords) activeBonuses.push('⚔️ Swords: +1 Play');
+              if (bonuses.wands) activeBonuses.push('🪄 Wands: -1 Target');
+              if (bonuses.pentacles) activeBonuses.push('⭐ Pentacles: Free Major');
+              
+              if (activeBonuses.length > 0) {
+                return (
+                  <div className="rounded-lg px-3 py-1.5 bg-accent/20 text-accent-foreground text-xs flex flex-wrap items-center gap-2">
+                    <span className="font-display">P{gameState.currentPlayer} Suit Bonuses:</span>
+                    {activeBonuses.map((bonus, idx) => (
+                      <span key={idx} className="bg-accent/30 rounded px-1.5 py-0.5">{bonus}</span>
+                    ))}
+                  </div>
+                );
+              }
+              return null;
+            })()
           )}
           
           {gameMode === 'ai' && isAIThinking && (

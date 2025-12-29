@@ -544,16 +544,55 @@ export function hasPersistentMajor(state: GameState, player: 1 | 2, majorNumber:
   return state.persistentMajorArcana.some(p => p.player === player && p.card.number === majorNumber);
 }
 
+export function getSuitLeader(state: GameState, suit: Suit): 1 | 2 | null {
+  const p1Score = calculatePileScore(state.piles[suit].player1);
+  const p2Score = calculatePileScore(state.piles[suit].player2);
+  if (p1Score > p2Score) return 1;
+  if (p2Score > p1Score) return 2;
+  return null;
+}
+
+export function getWizardSuitBonuses(state: GameState, player: 1 | 2): {
+  cups: boolean;
+  swords: boolean;
+  wands: boolean;
+  pentacles: boolean;
+} {
+  if (state.ruleSet !== 'wizard') {
+    return { cups: false, swords: false, wands: false, pentacles: false };
+  }
+  return {
+    cups: getSuitLeader(state, 'Cups') === player,
+    swords: getSuitLeader(state, 'Swords') === player,
+    wands: getSuitLeader(state, 'Wands') === player,
+    pentacles: getSuitLeader(state, 'Pentacles') === player,
+  };
+}
+
 export function getExtraCardsPerTurn(state: GameState, player: 1 | 2): number {
   let extra = 0;
   if (hasPersistentMajor(state, player, 19)) extra += 1;
+  const bonuses = getWizardSuitBonuses(state, player);
+  if (bonuses.swords) extra += 1;
   return extra;
 }
 
 export function getExtraDrawsPerTurn(state: GameState, player: 1 | 2): number {
   let extra = 0;
   if (hasPersistentMajor(state, player, 21)) extra += 1;
+  const bonuses = getWizardSuitBonuses(state, player);
+  if (bonuses.cups) extra += 1;
   return extra;
+}
+
+export function canPlayMajorFree(state: GameState, player: 1 | 2): boolean {
+  const bonuses = getWizardSuitBonuses(state, player);
+  return bonuses.pentacles;
+}
+
+export function getWandsTargetModifier(state: GameState, player: 1 | 2): number {
+  const bonuses = getWizardSuitBonuses(state, player);
+  return bonuses.wands ? 1 : 0;
 }
 
 export function getAceWizardValue(): number {
