@@ -1731,7 +1731,7 @@ export function TarotGame() {
               
               {gameState.phase === 'opening' && (
                 <p className="mt-3 text-center text-sm text-muted-foreground">
-                  Click a suit card to play for the opening. Higher card goes second.
+                  Click a suit card to play for the opening. Higher card goes first.
                 </p>
               )}
             </motion.div>

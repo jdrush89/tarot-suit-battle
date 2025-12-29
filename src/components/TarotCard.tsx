@@ -67,13 +67,14 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
         isMajor ? 'border-accent bg-card' : suitColors[suit!],
         !isMajor && suitBgColors[suit!],
         selected && 'ring-2 ring-accent ring-offset-2 ring-offset-background',
-        disabled && 'opacity-50 cursor-not-allowed',
+        disabled && !small && 'opacity-50 cursor-not-allowed',
+        disabled && small && 'cursor-not-allowed',
         !disabled && 'cursor-pointer hover:shadow-xl'
       )}
     >
       {card.type === 'minor' && (
         <>
-          <div className={cn('self-start font-bold flex items-center gap-0.5 text-muted-foreground/70', small ? 'text-xs' : 'text-base')}>
+          <div className={cn('self-start font-bold flex items-center gap-0.5 text-card-foreground', small ? 'text-xs' : 'text-base')}>
             {getMinorCardDisplay(card)}
             {card.halved && <Minus size={small ? 8 : 12} className="text-destructive" />}
             {card.doubled && <Plus size={small ? 8 : 12} className="text-accent" />}
@@ -114,7 +115,7 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
             </div>
           )}
           
-          <div className={cn('self-end font-bold rotate-180 text-muted-foreground/70', small ? 'text-xs' : 'text-base')}>
+          <div className={cn('self-end font-bold rotate-180 text-card-foreground', small ? 'text-xs' : 'text-base')}>
             {getMinorCardDisplay(card)}
           </div>
         </>
