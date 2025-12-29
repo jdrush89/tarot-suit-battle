@@ -48,6 +48,14 @@ export interface PendingAction {
   cardToModify?: MinorArcanaCard;
 }
 
+export interface GameLogEntry {
+  player: 1 | 2;
+  action: 'play' | 'draw' | 'pass' | 'effect';
+  card?: TarotCard;
+  message: string;
+  timestamp: number;
+}
+
 export interface GameState {
   phase: 'opening' | 'playing' | 'gameOver';
   deck: TarotCard[];
@@ -67,6 +75,10 @@ export interface GameState {
   lastPlayedMajor?: MajorArcanaCard;
   canCancelWithMagician?: boolean;
   faceUpCards: TarotCard[];
+  gameLog: GameLogEntry[];
+  lastOpponentPlay?: TarotCard;
+  lastOpponentDraw?: TarotCard;
+  showOpponentAction?: boolean;
 }
 
 const SUITS: Suit[] = ['Cups', 'Wands', 'Pentacles', 'Swords'];
@@ -370,6 +382,7 @@ export function createInitialState(): GameState {
     hermitTurnsRemaining: 0,
     targetToWin: 21,
     faceUpCards,
+    gameLog: [],
   };
 }
 

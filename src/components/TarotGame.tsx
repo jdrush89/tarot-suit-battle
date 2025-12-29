@@ -31,7 +31,7 @@ import {
   refillFaceUpCards,
 } from '@/lib/tarot';
 import { cn } from '@/lib/utils';
-import { ArrowClockwise, Play, HandPalm, Eye, X, Check, Lightning, Robot, Users } from '@phosphor-icons/react';
+import { ArrowClockwise, Play, HandPalm, Eye, X, Check, Lightning, Robot, Users, ListBullets, CardsThree, Stack } from '@phosphor-icons/react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
 const SUITS: Suit[] = ['Cups', 'Wands', 'Pentacles', 'Swords'];
@@ -192,6 +192,7 @@ export function TarotGame() {
   const [selectedForDiscard, setSelectedForDiscard] = useState<Set<string>>(new Set());
   const [showOpponentHand, setShowOpponentHand] = useState(false);
   const [isAIThinking, setIsAIThinking] = useState(false);
+  const [showGameLog, setShowGameLog] = useState(false);
 
   const isAITurn = gameMode === 'ai' && gameState.currentPlayer === 2 && gameState.phase !== 'gameOver';
 
@@ -220,6 +221,11 @@ export function TarotGame() {
     newState.lastPlayedMajor = undefined;
     newState.canCancelWithMagician = false;
     
+    if (newState.currentPlayer === 2) {
+      newState.lastOpponentPlay = undefined;
+      newState.lastOpponentDraw = undefined;
+    }
+    
     return newState;
   }, []);
 
@@ -231,7 +237,7 @@ export function TarotGame() {
     };
   }, []);
 
-  const completeDrawChoice = useCallback((state: GameState, card: TarotCardType): GameState => {
+  const completeDrawChoice = useCallback((state: GameState, card: TarotCardType, wasFaceUp: boolean = false): GameState => {
     const playerIdx = state.currentPlayer - 1;
     let newState: GameState = { ...state, pendingAction: undefined };
     
@@ -240,6 +246,21 @@ export function TarotGame() {
       ...newState.players[playerIdx],
       hand: [...newState.players[playerIdx].hand, card],
     };
+    
+    const drawSource = wasFaceUp ? 'face-up' : 'deck';
+    const logMessage = `Drew ${getCardDisplayName(card)} from ${drawSource}`;
+    newState.gameLog = [...newState.gameLog, { 
+      player: state.currentPlayer, 
+      action: 'draw', 
+      message: logMessage, 
+      card, 
+      timestamp: Date.now() 
+    }];
+    
+    if (state.currentPlayer === 2) {
+      newState.lastOpponentDraw = card;
+      newState.showOpponentAction = true;
+    }
     
     newState = advanceTurn(newState);
     setMessage(`Player ${newState.currentPlayer}'s turn`);
@@ -254,7 +275,7 @@ export function TarotGame() {
         return advanceTurn({ ...prev, pendingAction: undefined });
       }
       let newState = refillFaceUpCards(drawResult.newState);
-      return completeDrawChoice(newState, drawResult.card);
+      return completeDrawChoice(newState, drawResult.card, false);
     });
   }, [advanceTurn, completeDrawChoice]);
 
@@ -265,7 +286,7 @@ export function TarotGame() {
         setMessage('Card not available!');
         return prev;
       }
-      return completeDrawChoice(result.newState, result.card);
+      return completeDrawChoice(result.newState, result.card, true);
     });
   }, [completeDrawChoice]);
 
@@ -436,6 +457,20 @@ export function TarotGame() {
       [playerKey]: [...state.piles[suit][playerKey], card],
     };
     
+    const logMessage = `Played ${getCardDisplayName(card)}`;
+    newState.gameLog = [...newState.gameLog, { 
+      player: state.currentPlayer, 
+      action: 'play', 
+      message: logMessage, 
+      card, 
+      timestamp: Date.now() 
+    }];
+    
+    if (state.currentPlayer === 2) {
+      newState.lastOpponentPlay = card;
+      newState.showOpponentAction = true;
+    }
+    
     if (card.rank === 'Mother') {
       newState.protectedPiles = [
         ...state.protectedPiles.filter(p => !(p.suit === suit && p.player === state.currentPlayer)),
@@ -483,6 +518,20 @@ export function TarotGame() {
     
     newState.discard = [...state.discard, card];
     newState.lastPlayedMajor = card;
+    
+    const logMessage = `Played ${card.name}`;
+    newState.gameLog = [...newState.gameLog, { 
+      player: state.currentPlayer, 
+      action: 'play', 
+      message: logMessage, 
+      card, 
+      timestamp: Date.now() 
+    }];
+    
+    if (state.currentPlayer === 2) {
+      newState.lastOpponentPlay = card;
+      newState.showOpponentAction = true;
+    }
     
     if (hasMagicianInHand(state.players[opponentIdx].hand)) {
       newState.canCancelWithMagician = true;
@@ -776,6 +825,12 @@ export function TarotGame() {
     if (gameState.pendingAction?.type === 'strength_play') {
       setGameState(prev => {
         let newState: GameState = { ...prev, pendingAction: undefined };
+        newState.gameLog = [...newState.gameLog, { 
+          player: prev.currentPlayer, 
+          action: 'pass', 
+          message: 'Passed (Strength)', 
+          timestamp: Date.now() 
+        }];
         newState = endTurnWithDraw(newState);
         setMessage(`Player ${newState.currentPlayer}'s turn`);
         return newState;
@@ -784,7 +839,14 @@ export function TarotGame() {
     }
     
     setGameState(prev => {
-      const newState = endTurnWithDraw(prev);
+      let newState = { ...prev };
+      newState.gameLog = [...newState.gameLog, { 
+        player: prev.currentPlayer, 
+        action: 'pass', 
+        message: 'Passed', 
+        timestamp: Date.now() 
+      }];
+      newState = endTurnWithDraw(newState);
       setMessage(`Player ${newState.currentPlayer}'s turn`);
       return newState;
     });
@@ -1103,6 +1165,7 @@ export function TarotGame() {
     setSelectedForDiscard(new Set());
     setShowOpponentHand(false);
     setIsAIThinking(false);
+    setShowGameLog(false);
   }, []);
 
   const handleBackToMenu = useCallback(() => {
@@ -1326,16 +1389,6 @@ export function TarotGame() {
         </header>
         
         <div className="mb-4 flex flex-wrap items-center justify-center gap-4">
-          <div className="flex items-center gap-2 text-sm text-muted-foreground">
-            <CardBack small />
-            <span>{gameState.deck.length}</span>
-          </div>
-          
-          <div className="flex items-center gap-1 text-sm text-muted-foreground">
-            <span className="text-xs">Face-up:</span>
-            <span className="font-bold">{gameState.faceUpCards.length}</span>
-          </div>
-          
           {gameMode === 'ai' && isAIThinking && (
             <div className="rounded-full px-3 py-1 bg-primary/20 text-primary text-sm flex items-center gap-2">
               <Robot size={16} className="animate-pulse" />
@@ -1356,6 +1409,10 @@ export function TarotGame() {
             {message}
           </div>
           <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={() => setShowGameLog(!showGameLog)}>
+              <ListBullets className="mr-1" />
+              Log
+            </Button>
             <Button variant="outline" size="sm" onClick={handleNewGame}>
               <ArrowClockwise className="mr-1" />
               New Game
@@ -1364,6 +1421,111 @@ export function TarotGame() {
               Menu
             </Button>
           </div>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-4 mb-6">
+          <div className="flex flex-wrap items-center justify-center gap-4 p-4 rounded-xl border border-border bg-secondary/30">
+            <div className="flex flex-col items-center gap-2">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <CardsThree size={18} weight="duotone" />
+                <span className="font-display">Available Cards</span>
+              </div>
+              <div className="flex gap-2">
+                {gameState.faceUpCards.map(card => (
+                  <div key={card.id} className="relative">
+                    <TarotCard
+                      card={card}
+                      small
+                      onClick={gameState.pendingAction?.type === 'draw_choice' && (gameMode !== 'ai' || gameState.currentPlayer === 1) ? () => handleDrawFaceUp(card.id) : undefined}
+                      disabled={gameState.pendingAction?.type !== 'draw_choice' || (gameMode === 'ai' && gameState.currentPlayer === 2)}
+                      showEffect={card.type === 'major'}
+                    />
+                  </div>
+                ))}
+                {gameState.faceUpCards.length === 0 && (
+                  <div className="h-24 w-16 rounded-lg border border-dashed border-border/50 flex items-center justify-center text-xs text-muted-foreground">
+                    Empty
+                  </div>
+                )}
+              </div>
+            </div>
+            
+            <div className="w-px h-20 bg-border hidden md:block" />
+            
+            <div className="flex flex-col items-center gap-2">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <CardBack small />
+                <span>Deck: {gameState.deck.length}</span>
+              </div>
+              {gameState.pendingAction?.type === 'draw_choice' && (gameMode !== 'ai' || gameState.currentPlayer === 1) && (
+                <Button 
+                  size="sm" 
+                  variant="outline" 
+                  onClick={handleDrawFromDeck}
+                  className="text-xs"
+                >
+                  Draw Blind
+                </Button>
+              )}
+            </div>
+            
+            <div className="w-px h-20 bg-border hidden md:block" />
+            
+            <div className="flex flex-col items-center gap-2">
+              <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                <Stack size={18} weight="duotone" />
+                <span className="font-display">Discard Pile ({gameState.discard.length})</span>
+              </div>
+              <div className="flex gap-1">
+                {gameState.discard.length === 0 ? (
+                  <div className="h-24 w-16 rounded-lg border border-dashed border-border/50 flex items-center justify-center text-xs text-muted-foreground">
+                    Empty
+                  </div>
+                ) : (
+                  <div className="flex -space-x-10">
+                    {gameState.discard.slice(-3).map((card, i) => (
+                      <div key={card.id} style={{ zIndex: i }}>
+                        <TarotCard card={card} small disabled />
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {gameMode === 'ai' && gameState.showOpponentAction && (gameState.lastOpponentPlay || gameState.lastOpponentDraw) && (
+            <motion.div
+              initial={{ opacity: 0, x: 20 }}
+              animate={{ opacity: 1, x: 0 }}
+              className="p-4 rounded-xl border-2 border-primary/50 bg-primary/10 relative"
+            >
+              <button
+                onClick={() => setGameState(prev => ({ ...prev, showOpponentAction: false }))}
+                className="absolute top-2 right-2 text-muted-foreground hover:text-foreground"
+              >
+                <X size={16} />
+              </button>
+              <div className="flex items-center gap-2 text-sm font-display text-primary mb-3">
+                <Robot size={18} />
+                <span>AI's Last Turn</span>
+              </div>
+              <div className="flex gap-4">
+                {gameState.lastOpponentPlay && (
+                  <div className="flex flex-col items-center gap-1">
+                    <span className="text-xs text-muted-foreground">Played</span>
+                    <TarotCard card={gameState.lastOpponentPlay} small disabled />
+                  </div>
+                )}
+                {gameState.lastOpponentDraw && (
+                  <div className="flex flex-col items-center gap-1">
+                    <span className="text-xs text-muted-foreground">Drew</span>
+                    <TarotCard card={gameState.lastOpponentDraw} small disabled />
+                  </div>
+                )}
+              </div>
+            </motion.div>
+          )}
         </div>
         
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
@@ -1466,39 +1628,12 @@ export function TarotGame() {
             animate={{ opacity: 1, y: 0 }}
             className="mb-6 p-4 rounded-xl border-2 border-accent bg-gradient-to-br from-secondary to-accent/10"
           >
-            <h3 className="font-display text-lg mb-4 text-center text-foreground">
-              Draw a Card
+            <h3 className="font-display text-lg mb-2 text-center text-foreground">
+              Your Turn to Draw
             </h3>
-            <div className="flex flex-wrap items-center justify-center gap-6">
-              <div className="flex flex-col items-center gap-2">
-                <p className="text-sm text-muted-foreground mb-2">Choose from face-up cards:</p>
-                <div className="flex gap-3">
-                  {gameState.faceUpCards.map(card => (
-                    <div key={card.id} className="relative group">
-                      <TarotCard
-                        card={card}
-                        onClick={() => handleDrawFaceUp(card.id)}
-                        showEffect={card.type === 'major'}
-                      />
-                    </div>
-                  ))}
-                </div>
-              </div>
-              
-              <div className="flex flex-col items-center gap-2">
-                <p className="text-sm text-muted-foreground mb-2">Or draw blind:</p>
-                <button 
-                  onClick={handleDrawFromDeck}
-                  className="group relative"
-                >
-                  <CardBack />
-                  <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity bg-black/40 rounded-xl">
-                    <span className="text-white font-bold text-sm">Draw</span>
-                  </div>
-                </button>
-                <span className="text-xs text-muted-foreground">{gameState.deck.length} cards</span>
-              </div>
-            </div>
+            <p className="text-sm text-muted-foreground text-center mb-2">
+              Click a face-up card above or use "Draw Blind" to draw from the deck
+            </p>
           </motion.div>
         )}
         
@@ -1688,6 +1823,52 @@ export function TarotGame() {
             </div>
           </motion.div>
         )}
+
+        <Dialog open={showGameLog} onOpenChange={setShowGameLog}>
+          <DialogContent className="max-w-lg max-h-[80vh]">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                <ListBullets size={20} /> Game Log
+              </DialogTitle>
+              <DialogDescription>
+                History of all plays and draws this game
+              </DialogDescription>
+            </DialogHeader>
+            <div className="max-h-[50vh] overflow-y-auto space-y-2 py-4">
+              {gameState.gameLog.length === 0 ? (
+                <p className="text-muted-foreground text-center text-sm">No actions yet</p>
+              ) : (
+                [...gameState.gameLog].reverse().map((entry, idx) => (
+                  <div 
+                    key={gameState.gameLog.length - 1 - idx} 
+                    className={cn(
+                      'flex items-center gap-3 p-2 rounded-lg text-sm',
+                      entry.player === 1 ? 'bg-secondary/50' : 'bg-primary/10'
+                    )}
+                  >
+                    <div className={cn(
+                      'flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold',
+                      entry.player === 1 ? 'bg-secondary text-secondary-foreground' : 'bg-primary/20 text-primary'
+                    )}>
+                      {entry.player === 1 ? 'P1' : (gameMode === 'ai' ? 'AI' : 'P2')}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-foreground truncate">{entry.message}</p>
+                    </div>
+                    {entry.card && (
+                      <div className="flex-shrink-0">
+                        <TarotCard card={entry.card} small disabled />
+                      </div>
+                    )}
+                  </div>
+                ))
+              )}
+            </div>
+            <div className="flex justify-center">
+              <Button onClick={() => setShowGameLog(false)}>Close</Button>
+            </div>
+          </DialogContent>
+        </Dialog>
       </div>
     </div>
   );

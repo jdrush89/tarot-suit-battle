@@ -19,11 +19,18 @@ A strategic two-player card game using a standard tarot deck where players compe
 - Success criteria: All cards properly valued and playable
 
 ### Draw System
-- Functionality: After playing or passing, player chooses to draw from 4 face-up cards or blindly from deck
-- Purpose: Adds strategic element to draw phase, allowing informed card selection
+- Functionality: After playing or passing, player chooses to draw from 4 always-visible face-up cards or blindly from deck
+- Purpose: Adds strategic element to draw phase, allowing informed card selection; face-up cards and discard pile always visible for strategic planning
 - Trigger: End of each turn during playing phase
-- Progression: Turn ends → Show draw choice UI → Player picks face-up card OR draws from deck → Card added to hand → Face-up pool refilled → Next player's turn
-- Success criteria: Face-up pool maintains 4 cards, player can see and select any face-up card
+- Progression: Turn ends → Player picks from always-visible face-up card area OR draws from deck → Card added to hand → Face-up pool refilled → Next player's turn
+- Success criteria: Face-up pool maintains 4 cards, player can see all face-up cards at all times
+
+### Game Log & Opponent Actions
+- Functionality: Track all plays and draws in a viewable log; display opponent's last played card and drawn card prominently
+- Purpose: Enables players to understand what opponents did during their turn, especially in AI mode where the turn happens automatically
+- Trigger: Every card play, draw, or pass action
+- Progression: Action occurs → Log entry added → Opponent action display shows cards played/drawn → Player can dismiss or view full log
+- Success criteria: All actions logged with card details, opponent actions clearly visible with card images
 
 ### Court Card Abilities
 - **Daughter**: Worth 1 or 10, player chooses when played
