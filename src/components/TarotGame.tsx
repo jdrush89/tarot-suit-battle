@@ -1504,7 +1504,7 @@ export function TarotGame() {
                   <div className="flex -space-x-20 relative pointer-events-none">
                     {gameState.discard.slice(-3).map((card, i) => (
                       <div key={card.id} style={{ zIndex: i }}>
-                        <TarotCard card={card} disabled enableHoverPreview={false} inPile />
+                        <TarotCard card={card} disabled enableHoverPreview={false} inPile showEffect={card.type === 'major'} />
                       </div>
                     ))}
                     {gameState.discard.length > 3 && (
@@ -1715,6 +1715,7 @@ export function TarotGame() {
                 {currentPlayer.hand.map(card => {
                   const isSelectedForDiscard = selectedForDiscard.has(card.id);
                   const isFoolMode = gameState.pendingAction?.type === 'fool_discard';
+                  const isCourtCardInHand = card.type === 'minor' && ['Daughter', 'Son', 'Mother', 'Father'].includes(card.rank);
                   
                   return (
                     <div key={card.id} className="relative">
@@ -1741,7 +1742,7 @@ export function TarotGame() {
                         }}
                         disabled={!canPlayCard(card) && !isFoolMode}
                         selected={selectedCard?.id === card.id || isSelectedForDiscard}
-                        showEffect={card.type === 'major'}
+                        showEffect={card.type === 'major' || isCourtCardInHand}
                       />
                       {isSelectedForDiscard && (
                         <div className="absolute -top-2 -right-2 bg-destructive text-destructive-foreground rounded-full w-5 h-5 flex items-center justify-center text-xs">
