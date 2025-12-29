@@ -11,6 +11,8 @@ export interface MinorArcanaCard {
   halved?: boolean;
   doubled?: boolean;
   changedSuit?: Suit;
+  increasedValue?: number;
+  inNonMatchingPile?: boolean;
 }
 
 export interface MajorArcanaCard {
@@ -32,6 +34,11 @@ export interface BlockedSuit {
   turnsRemaining: number;
 }
 
+export interface PersistentMajorArcana {
+  card: MajorArcanaCard;
+  player: 1 | 2;
+}
+
 export interface Player {
   id: 1 | 2;
   name: string;
@@ -44,11 +51,15 @@ export type RuleSet = 'apprentice' | 'wizard';
 export interface PendingAction {
   type: 'fool_discard' | 'daughter_choice' | 'high_priestess_suit' | 'emperor_swap' | 
         'hierophant_halve' | 'strength_play' | 'death_discard' | 'temperance_take' |
-        'tower_double' | 'star_suit' | 'judgment_suit' | 'select_cards_discard' | 'draw_choice' | 'world_pick' | 'wizard_major_cost';
+        'tower_double' | 'star_suit' | 'judgment_suit' | 'select_cards_discard' | 'draw_choice' | 'world_pick' | 'wizard_major_cost' |
+        'minor_3_move' | 'minor_6_increase' | 'minor_8_increase' | 'lovers_take' | 'chariot_transform' | 
+        'emperor_take' | 'devil_double' | 'tower_play_major' | 'star_any_pile' | 'judgment_clear' |
+        'death_discard_major' | 'temperance_swap';
   card?: TarotCard;
   strengthPlaysRemaining?: number;
   cardToModify?: MinorArcanaCard;
   majorCardToPlay?: MajorArcanaCard;
+  minorCardToPlay?: MinorArcanaCard;
 }
 
 export interface GameLogEntry {
@@ -84,6 +95,8 @@ export interface GameState {
   lastOpponentDrawWasBlind?: boolean;
   showOpponentAction?: boolean;
   ruleSet: RuleSet;
+  persistentMajorArcana: PersistentMajorArcana[];
+  gallery: TarotCard[];
 }
 
 const SUITS: Suit[] = ['Cups', 'Wands', 'Pentacles', 'Swords'];
@@ -112,7 +125,7 @@ export const MAJOR_ARCANA_NAMES: string[] = [
   'The Devil', 'The Tower', 'The Star', 'The Moon', 'The Sun', 'Judgement', 'The World'
 ];
 
-export const MAJOR_ARCANA_EFFECTS: Record<number, string> = {
+export const MAJOR_ARCANA_EFFECTS_APPRENTICE: Record<number, string> = {
   0: 'Discard any cards, draw that many',
   1: 'Cancel another Major Arcana',
   2: 'Block a suit for 4 turns',
@@ -135,6 +148,46 @@ export const MAJOR_ARCANA_EFFECTS: Record<number, string> = {
   19: 'Target becomes 22',
   20: 'Discard all cards of one suit',
   21: 'Draw from discard pile',
+};
+
+export const MAJOR_ARCANA_EFFECTS_WIZARD: Record<number, string> = {
+  0: 'Discard any cards, draw that many',
+  1: 'Cancel another Major Arcana',
+  2: 'Play with card to change its suit',
+  3: 'Draw 5 cards',
+  4: 'Take opponent\'s card from suit they lead',
+  5: 'Halve a card\'s value (round up)',
+  6: 'View opponent\'s hand and take a card',
+  7: 'Turn all cards in hand into 7s of random suits',
+  8: 'Play 2 other cards this turn',
+  9: '⭐ Match a card number to draw 2',
+  10: 'Play the top 3 cards of the deck',
+  11: 'Opponent discards down to 3 cards',
+  12: 'Opponent discards 2 random cards',
+  13: 'Discard a card in play (including Major)',
+  14: 'Swap one pile with opponent',
+  15: 'Double a card\'s value',
+  16: '⭐ Play Major Arcana to any pile for half value',
+  17: '⭐ Play minor cards to any pile for half value',
+  18: '⭐ Draw a card when you discard',
+  19: '⭐ Play an extra card each turn',
+  20: 'Discard all cards of one suit',
+  21: '⭐ Draw 1 extra card each turn',
+};
+
+export const MAJOR_ARCANA_EFFECTS: Record<number, string> = MAJOR_ARCANA_EFFECTS_APPRENTICE;
+
+export const MINOR_ARCANA_EFFECTS_WIZARD: Record<string, string> = {
+  'Ace': 'Worth 11 when discarding for Major Arcana',
+  '2': 'Draw an extra card',
+  '3': 'Move one of your cards to another pile (half value)',
+  '4': 'Draw the top card of the discard pile',
+  '5': 'Play a minor arcana if discarded',
+  '6': 'Increase the value of a card in hand',
+  '7': 'Reveal top card: minor = you draw, major = opponent draws',
+  '8': 'Increase value of a played card of another suit',
+  '9': 'Clear the gallery',
+  '10': 'No special effect',
 };
 
 export const COURT_CARD_EFFECTS: Record<string, string> = {
@@ -265,11 +318,19 @@ export function calculateCardValue(card: MinorArcanaCard, pileCards: MinorArcana
     }
   }
   
+  if (card.increasedValue) {
+    baseValue += card.increasedValue;
+  }
+  
   if (card.halved) {
     baseValue = Math.ceil(baseValue / 2);
   }
   if (card.doubled) {
     baseValue = baseValue * 2;
+  }
+  
+  if (card.inNonMatchingPile) {
+    baseValue = Math.ceil(baseValue / 2);
   }
   
   return baseValue;
@@ -389,6 +450,8 @@ export function createInitialState(ruleSet: RuleSet = 'apprentice'): GameState {
     faceUpCards,
     gameLog: [],
     ruleSet,
+    persistentMajorArcana: [],
+    gallery: [],
   };
 }
 
@@ -398,11 +461,21 @@ export function getNumericMinorCards(hand: TarotCard[]): MinorArcanaCard[] {
   );
 }
 
-export function canPayMajorArcanaCost(hand: TarotCard[], majorNumber: number): boolean {
+export function canPayMajorArcanaCost(hand: TarotCard[], majorNumber: number, ruleSet: RuleSet = 'apprentice'): boolean {
   if (majorNumber === 0) return true;
   const numericCards = getNumericMinorCards(hand);
-  const totalValue = numericCards.reduce((sum, card) => sum + card.value, 0);
+  const totalValue = numericCards.reduce((sum, card) => {
+    if (ruleSet === 'wizard' && card.rank === 'Ace') {
+      return sum + 11;
+    }
+    return sum + card.value;
+  }, 0);
   return totalValue >= majorNumber;
+}
+
+export function getWizardCostValue(card: MinorArcanaCard): number {
+  if (card.rank === 'Ace') return 11;
+  return card.value;
 }
 
 export function refillFaceUpCards(state: GameState): GameState {
@@ -451,3 +524,45 @@ export function hasMagicianInHand(hand: TarotCard[]): boolean {
 }
 
 export const ALL_SUITS: Suit[] = SUITS;
+
+export function hasPersistentMajor(state: GameState, player: 1 | 2, majorNumber: number): boolean {
+  return state.persistentMajorArcana.some(p => p.player === player && p.card.number === majorNumber);
+}
+
+export function getExtraCardsPerTurn(state: GameState, player: 1 | 2): number {
+  let extra = 0;
+  if (hasPersistentMajor(state, player, 19)) extra += 1;
+  return extra;
+}
+
+export function getExtraDrawsPerTurn(state: GameState, player: 1 | 2): number {
+  let extra = 0;
+  if (hasPersistentMajor(state, player, 21)) extra += 1;
+  return extra;
+}
+
+export function getAceWizardValue(): number {
+  return 11;
+}
+
+export function getMajorArcanaEffect(ruleSet: RuleSet, number: number): string {
+  if (ruleSet === 'wizard') {
+    return MAJOR_ARCANA_EFFECTS_WIZARD[number];
+  }
+  return MAJOR_ARCANA_EFFECTS_APPRENTICE[number];
+}
+
+export function isPersistentMajorArcana(majorNumber: number): boolean {
+  return [9, 16, 17, 18, 19, 21].includes(majorNumber);
+}
+
+export function removePersistentMajor(state: GameState, player: 1 | 2, majorNumber: number): GameState {
+  const newState = { ...state };
+  const idx = newState.persistentMajorArcana.findIndex(p => p.player === player && p.card.number === majorNumber);
+  if (idx !== -1) {
+    const removed = newState.persistentMajorArcana[idx];
+    newState.persistentMajorArcana = newState.persistentMajorArcana.filter((_, i) => i !== idx);
+    newState.discard = [...newState.discard, removed.card];
+  }
+  return newState;
+}

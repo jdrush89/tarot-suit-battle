@@ -77,6 +77,48 @@ Each Major Arcana has a unique effect:
 - **Judgement (XX)**: Discard ALL cards of one suit from both piles
 - **The World (XXI)**: Draw the top card from discard pile
 
+### Wizard Mode
+An advanced ruleset with stronger powers:
+
+**Minor Arcana Powers (Wizard Mode):**
+- **Ace**: Worth 11 when discarding to pay for Major Arcana
+- **2**: Draw an extra card
+- **3**: Move one of your cards to another pile (worth half value rounded up)
+- **4**: Draw the top card of the discard pile
+- **5**: Play a minor arcana if discarded (not yet implemented)
+- **6**: Increase the value of a card in hand
+- **7**: Reveal top card: minor = you draw, major = opponent draws
+- **8**: Increase value of a played card of another suit
+- **9**: Clear the gallery
+- **10**: No special effect
+
+**Major Arcana Powers (Wizard Mode):**
+- **The Fool (0)**: Discard any cards, draw that many
+- **The Magician (I)**: Cancel another Major Arcana
+- **The High Priestess (II)**: Play with another card to change its suit
+- **The Empress (III)**: Draw 5 cards
+- **The Emperor (IV)**: Take opponent's card from a suit they lead in
+- **The Hierophant (V)**: Halve a card's value (rounded up)
+- **The Lovers (VI)**: View opponent's hand and take a card
+- **The Chariot (VII)**: Turn all cards in hand into 7s of random suits
+- **Strength (VIII)**: Play 2 other cards this turn
+- **The Hermit (IX)**: ⭐ PERSISTENT - Match a card number in another pile to draw 2 cards
+- **Wheel of Fortune (X)**: Play the top 3 cards of the deck
+- **Justice (XI)**: Force opponent to discard down to 3 cards
+- **The Hanged Man (XII)**: Opponent discards 2 random cards
+- **Death (XIII)**: Discard a card in play (including Major Arcana)
+- **Temperance (XIV)**: Swap one pile with opponent
+- **The Devil (XV)**: Double a card's value
+- **The Tower (XVI)**: ⭐ PERSISTENT - Play Major Arcana to any pile for half value
+- **The Star (XVII)**: ⭐ PERSISTENT - Play minor cards to any pile for half value
+- **The Moon (XVIII)**: ⭐ PERSISTENT - Draw a card when you discard
+- **The Sun (XIX)**: ⭐ PERSISTENT - Play an extra card each turn
+- **Judgement (XX)**: Discard all cards of one suit
+- **The World (XXI)**: ⭐ PERSISTENT - Draw 1 extra card each turn
+
+**Wizard Mode Cost System:**
+To play Major Arcana in Wizard mode, you must discard numeric cards (1-10) totaling the Major's number or more. Aces count as 11 for this cost.
+
 ### Pile Protection System
 - Functionality: Mother cards create shields preventing Major Arcana from affecting that pile
 - Purpose: Strategic protection of valuable piles
