@@ -776,14 +776,9 @@ export function TarotGame() {
           setMessage('The World: Discard pile is empty');
           return endTurnWithDraw(newState);
         }
-        const topDiscard = newState.discard[newState.discard.length - 1];
-        newState.discard = newState.discard.slice(0, -1);
-        newState.players[playerIdx] = {
-          ...newState.players[playerIdx],
-          hand: [...newState.players[playerIdx].hand, topDiscard],
-        };
-        setMessage(`The World: Drew ${getCardDisplayName(topDiscard)} from discard`);
-        return endTurnWithDraw(newState);
+        setMessage('The World: Choose a card from the discard pile');
+        newState.pendingAction = { type: 'world_pick' };
+        return newState;
       }
       
       default:
@@ -1125,6 +1120,28 @@ export function TarotGame() {
     });
   }, [selectedForDiscard, endTurnWithDraw]);
 
+  const handleWorldPick = useCallback((card: TarotCardType) => {
+    setGameState(prev => {
+      if (prev.pendingAction?.type !== 'world_pick') return prev;
+      
+      const playerIdx = prev.currentPlayer - 1;
+      let newState: GameState = { ...prev, pendingAction: undefined };
+      
+      newState.discard = prev.discard.filter(c => c.id !== card.id);
+      newState.players = [...newState.players] as [typeof newState.players[0], typeof newState.players[1]];
+      newState.players[playerIdx] = {
+        ...newState.players[playerIdx],
+        hand: [...newState.players[playerIdx].hand, card],
+      };
+      
+      setMessage(`The World: Drew ${getCardDisplayName(card)} from discard`);
+      
+      newState = endTurnWithDraw(newState);
+      setMessage(`Player ${newState.currentPlayer}'s turn`);
+      return newState;
+    });
+  }, [endTurnWithDraw]);
+
   const handleStarSuitChange = useCallback((cardId: string, newSuit: Suit) => {
     setGameState(prev => {
       const playerIdx = prev.currentPlayer - 1;
@@ -1296,6 +1313,23 @@ export function TarotGame() {
         return;
       }
 
+      if (gameState.pendingAction?.type === 'world_pick') {
+        if (gameState.discard.length > 0) {
+          const bestCard = gameState.discard.reduce((best, card) => {
+            if (isMinorArcana(card) && (!best || (isMinorArcana(best) && card.value > best.value))) {
+              return card;
+            }
+            if (isMajorArcana(card) && !best) {
+              return card;
+            }
+            return best;
+          }, gameState.discard[gameState.discard.length - 1]);
+          handleWorldPick(bestCard);
+        }
+        setIsAIThinking(false);
+        return;
+      }
+
       if (gameState.pendingAction?.type === 'draw_choice') {
         if (gameState.faceUpCards.length > 0 && Math.random() > 0.3) {
           const bestCard = gameState.faceUpCards.reduce((best, card) => {
@@ -1324,7 +1358,7 @@ export function TarotGame() {
     };
 
     runAITurn();
-  }, [isAITurn, isAIThinking, gameState, handleOpeningCardSelect, handleSkipOpening, handleDaughterChoice, handleSuitSelection, handleCardInPlaySelection, handlePlayCard, handlePass, handleStarSuitChange, endTurnWithDraw, handleDrawFromDeck, handleDrawFaceUp]);
+  }, [isAITurn, isAIThinking, gameState, handleOpeningCardSelect, handleSkipOpening, handleDaughterChoice, handleSuitSelection, handleCardInPlaySelection, handlePlayCard, handlePass, handleStarSuitChange, handleWorldPick, endTurnWithDraw, handleDrawFromDeck, handleDrawFaceUp]);
 
   useEffect(() => {
     if (gameMode !== 'ai' || !gameState.canCancelWithMagician || gameState.currentPlayer !== 1) return;
@@ -1698,6 +1732,30 @@ export function TarotGame() {
               ))}
             </div>
           </div>
+        )}
+
+        {gameState.pendingAction?.type === 'world_pick' && (gameMode !== 'ai' || gameState.currentPlayer === 1) && (
+          <motion.div 
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mb-6 p-4 rounded-xl border-2 border-accent bg-gradient-to-br from-secondary to-accent/10"
+          >
+            <h3 className="font-display text-lg mb-3 text-center text-foreground">
+              The World: Choose a card from the discard pile
+            </h3>
+            <div className="max-h-[40vh] overflow-y-auto">
+              <div className="flex flex-wrap gap-3 justify-center">
+                {gameState.discard.map(card => (
+                  <TarotCard 
+                    key={card.id} 
+                    card={card} 
+                    onClick={() => handleWorldPick(card)}
+                    showEffect={card.type === 'major'}
+                  />
+                ))}
+              </div>
+            </div>
+          </motion.div>
         )}
 
         {gameState.pendingAction?.type === 'draw_choice' && (gameMode !== 'ai' || gameState.currentPlayer === 1) && (

@@ -42,7 +42,7 @@ export interface Player {
 export interface PendingAction {
   type: 'fool_discard' | 'daughter_choice' | 'high_priestess_suit' | 'emperor_swap' | 
         'hierophant_halve' | 'strength_play' | 'death_discard' | 'temperance_take' |
-        'tower_double' | 'star_suit' | 'judgment_suit' | 'select_cards_discard' | 'draw_choice';
+        'tower_double' | 'star_suit' | 'judgment_suit' | 'select_cards_discard' | 'draw_choice' | 'world_pick';
   card?: TarotCard;
   strengthPlaysRemaining?: number;
   cardToModify?: MinorArcanaCard;
