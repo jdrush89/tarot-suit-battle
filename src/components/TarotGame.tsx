@@ -808,6 +808,17 @@ export function TarotGame() {
           }
           return newState;
         });
+      } else if (isMajorArcana(card)) {
+        setGameState(prev => {
+          let newState = handleMajorArcana(card, { ...prev, pendingAction: undefined });
+          const remaining = (prev.pendingAction?.strengthPlaysRemaining || 1) - 1;
+          
+          if (remaining > 0 && !newState.pendingAction) {
+            newState.pendingAction = { type: 'strength_play', strengthPlaysRemaining: remaining };
+            setMessage(`Strength: Play ${remaining} more card(s)`);
+          }
+          return newState;
+        });
       }
       return;
     }
@@ -1244,7 +1255,6 @@ export function TarotGame() {
 
       if (gameState.pendingAction?.type === 'fool_discard') {
         setGameState(prev => {
-          const playerIdx = 1;
           let newState: GameState = { ...prev, pendingAction: undefined };
           newState = endTurnWithDraw(newState);
           setMessage(`Player ${newState.currentPlayer}'s turn`);
@@ -1259,9 +1269,14 @@ export function TarotGame() {
         const playableMinorCards = aiHand.filter(c => 
           isMinorArcana(c) && !isSuitBlocked(gameState, getEffectiveSuit(c as MinorArcanaCard))
         );
+        const playableMajorCards = aiHand.filter(c => 
+          isMajorArcana(c) && !areMajorArcanaBlocked(gameState)
+        );
         
         if (playableMinorCards.length > 0) {
           handlePlayCard(playableMinorCards[0]);
+        } else if (playableMajorCards.length > 0 && Math.random() > 0.5) {
+          handlePlayCard(playableMajorCards[0]);
         } else {
           handlePass();
         }
@@ -1311,13 +1326,39 @@ export function TarotGame() {
     runAITurn();
   }, [isAITurn, isAIThinking, gameState, handleOpeningCardSelect, handleSkipOpening, handleDaughterChoice, handleSuitSelection, handleCardInPlaySelection, handlePlayCard, handlePass, handleStarSuitChange, endTurnWithDraw, handleDrawFromDeck, handleDrawFaceUp]);
 
+  useEffect(() => {
+    if (gameMode !== 'ai' || !gameState.canCancelWithMagician || gameState.currentPlayer !== 1) return;
+    
+    const aiDecideMagician = async () => {
+      await new Promise(resolve => setTimeout(resolve, 600));
+      
+      const shouldUseMagician = gameState.lastPlayedMajor && 
+        [4, 11, 12, 13, 15, 20].includes(gameState.lastPlayedMajor.number) && 
+        Math.random() > 0.3;
+      
+      if (shouldUseMagician) {
+        handleCancelWithMagician();
+      } else {
+        setGameState(prev => ({ ...prev, canCancelWithMagician: false }));
+      }
+    };
+    
+    aiDecideMagician();
+  }, [gameMode, gameState.canCancelWithMagician, gameState.currentPlayer, gameState.lastPlayedMajor, handleCancelWithMagician]);
+
   const canPlayCard = (card: TarotCardType) => {
     if (gameState.phase === 'opening') {
       return card.type === 'minor';
     }
     if (gameState.phase === 'playing') {
       if (gameState.pendingAction?.type === 'strength_play') {
-        return card.type === 'minor';
+        if (card.type === 'minor' && isSuitBlocked(gameState, getEffectiveSuit(card))) {
+          return false;
+        }
+        if (card.type === 'major' && areMajorArcanaBlocked(gameState)) {
+          return false;
+        }
+        return true;
       }
       if (gameState.pendingAction?.type === 'fool_discard') {
         return false;
@@ -1502,15 +1543,17 @@ export function TarotGame() {
                     Empty
                   </div>
                 ) : (
-                  <div className="flex -space-x-20 relative">
-                    {gameState.discard.slice(-3).map((card, i) => (
-                      <div key={card.id} style={{ zIndex: i }} className="pointer-events-auto">
-                        <TarotCard card={card} disabled enableHoverPreview={true} inPile showEffect={card.type === 'major'} />
-                      </div>
-                    ))}
-                    {gameState.discard.length > 3 && (
+                  <div className="relative">
+                    <TarotCard 
+                      card={gameState.discard[gameState.discard.length - 1]} 
+                      disabled 
+                      enableHoverPreview={true} 
+                      inPile 
+                      showEffect={gameState.discard[gameState.discard.length - 1].type === 'major'} 
+                    />
+                    {gameState.discard.length > 1 && (
                       <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-muted text-muted-foreground text-xs px-2 py-0.5 rounded-full">
-                        +{gameState.discard.length - 3} more
+                        +{gameState.discard.length - 1} more
                       </div>
                     )}
                   </div>
@@ -1840,7 +1883,7 @@ export function TarotGame() {
           </DialogContent>
         </Dialog>
 
-        {gameState.canCancelWithMagician && gameState.lastPlayedMajor && (
+        {gameState.canCancelWithMagician && gameState.lastPlayedMajor && (gameMode !== 'ai' || gameState.currentPlayer === 2) && (
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
