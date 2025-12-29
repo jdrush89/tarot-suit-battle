@@ -71,7 +71,7 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
     >
       {card.type === 'minor' && (
         <>
-          <div className={cn('self-start font-bold flex items-center gap-0.5', small ? 'text-xs' : 'text-sm')}>
+          <div className={cn('self-start font-bold flex items-center gap-0.5 text-muted-foreground/70', small ? 'text-xs' : 'text-sm')}>
             {getMinorCardDisplay(card)}
             {card.halved && <Minus size={small ? 8 : 10} className="text-destructive" />}
             {card.doubled && <Plus size={small ? 8 : 10} className="text-accent" />}
@@ -98,7 +98,7 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
             </div>
           )}
           
-          <div className={cn('self-end font-bold rotate-180', small ? 'text-xs' : 'text-sm')}>
+          <div className={cn('self-end font-bold rotate-180 text-muted-foreground/70', small ? 'text-xs' : 'text-sm')}>
             {getMinorCardDisplay(card)}
           </div>
         </>
@@ -108,7 +108,7 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
           <div className={cn('font-bold text-accent', small ? 'text-xs' : 'text-sm')}>
             {card.number}
           </div>
-          <div className={cn('text-center font-display leading-tight', small ? 'text-[8px]' : 'text-xs')}>
+          <div className={cn('text-center font-display leading-tight text-card-foreground', small ? 'text-[8px]' : 'text-xs')}>
             {card.name}
           </div>
           {showEffect && !small && (
