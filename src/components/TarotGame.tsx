@@ -615,7 +615,9 @@ export function TarotGame() {
       }
       
       if (rankNum === 9) {
-        newState.gallery = [];
+        newState.discard = [...newState.discard, ...newState.faceUpCards];
+        newState.faceUpCards = [];
+        newState = refillFaceUpCards(newState);
         newState.gameLog = [...newState.gameLog, { 
           player: state.currentPlayer, 
           action: 'effect', 
