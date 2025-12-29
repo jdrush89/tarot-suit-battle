@@ -31,6 +31,7 @@ import {
   takeFaceUpCard,
   refillFaceUpCards,
   getNumericMinorCards,
+  getCardsForWizardCost,
   canPayMajorArcanaCost,
   hasPersistentMajor,
   getExtraCardsPerTurn,
@@ -1770,8 +1771,8 @@ export function TarotGame() {
       const playerIdx = prev.currentPlayer - 1;
       
       const selectedCards = prev.players[playerIdx].hand.filter(c => 
-        selectedForWizardCost.has(c.id) && isMinorArcana(c)
-      ) as MinorArcanaCard[];
+        selectedForWizardCost.has(c.id)
+      );
       
       const totalValue = selectedCards.reduce((sum, c) => sum + getWizardCostValue(c), 0);
       
@@ -1780,7 +1781,7 @@ export function TarotGame() {
         return prev;
       }
       
-      const hasFiveCard = selectedCards.some(c => c.rank === '5');
+      const hasFiveCard = selectedCards.some(c => isMinorArcana(c) && c.rank === '5');
       
       let newState: GameState = { ...prev, pendingAction: undefined };
       newState.players = [...newState.players] as [typeof newState.players[0], typeof newState.players[1]];
@@ -2137,16 +2138,16 @@ export function TarotGame() {
 
       if (gameState.pendingAction?.type === 'wizard_major_cost' && gameState.pendingAction.majorCardToPlay) {
         const majorCard = gameState.pendingAction.majorCardToPlay;
-        const numericCards = getNumericMinorCards(gameState.players[1].hand.filter(c => c.id !== majorCard.id));
+        const payableCards = getCardsForWizardCost(gameState.players[1].hand, majorCard.id);
         
-        const sortedCards = [...numericCards].sort((a, b) => a.value - b.value);
+        const sortedCards = [...payableCards].sort((a, b) => getWizardCostValue(a) - getWizardCostValue(b));
         let totalSelected = 0;
         const cardsToDiscard: string[] = [];
         
         for (const card of sortedCards) {
           if (totalSelected >= majorCard.number) break;
           cardsToDiscard.push(card.id);
-          totalSelected += card.value;
+          totalSelected += getWizardCostValue(card);
         }
         
         if (totalSelected >= majorCard.number) {
@@ -2698,13 +2699,15 @@ export function TarotGame() {
           >
             <h3 className="font-display text-lg mb-2 text-center text-foreground flex items-center justify-center gap-2">
               <Sparkle className="text-primary" />
-              Wizard Cost: Discard numeric cards totaling {gameState.pendingAction.majorCardToPlay.number}+
+              Wizard Cost: Discard cards totaling {gameState.pendingAction.majorCardToPlay.number}+
             </h3>
             <p className="text-sm text-muted-foreground text-center mb-4">
               Playing: {gameState.pendingAction.majorCardToPlay.name} (#{gameState.pendingAction.majorCardToPlay.number})
+              <br />
+              <span className="text-xs">Use numeric minor cards (Ace = 11) or major arcana (value = their number)</span>
             </p>
             <div className="flex flex-wrap gap-3 justify-center mb-4">
-              {getNumericMinorCards(currentPlayer.hand.filter(c => c.id !== gameState.pendingAction?.majorCardToPlay?.id)).map(card => {
+              {getCardsForWizardCost(currentPlayer.hand, gameState.pendingAction?.majorCardToPlay?.id).map(card => {
                 const isSelected = selectedForWizardCost.has(card.id);
                 return (
                   <div key={card.id} className="relative">
@@ -2736,11 +2739,13 @@ export function TarotGame() {
             </div>
             {(() => {
               const selectedCards = currentPlayer.hand.filter(c => 
-                selectedForWizardCost.has(c.id) && isMinorArcana(c)
-              ) as MinorArcanaCard[];
+                selectedForWizardCost.has(c.id)
+              );
               const totalValue = selectedCards.reduce((sum, c) => sum + getWizardCostValue(c), 0);
               const requiredValue = gameState.pendingAction?.majorCardToPlay?.number || 0;
               const isEnough = totalValue >= requiredValue;
+              const hasAce = selectedCards.some(c => isMinorArcana(c) && c.rank === 'Ace');
+              const hasMajor = selectedCards.some(c => isMajorArcana(c));
               
               return (
                 <div className="flex flex-col items-center gap-3">
@@ -2748,7 +2753,12 @@ export function TarotGame() {
                     "text-lg font-display px-4 py-2 rounded-full",
                     isEnough ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground"
                   )}>
-                    Selected: {totalValue} / {requiredValue} required {selectedCards.some(c => c.rank === 'Ace') && '(Ace = 11)'}
+                    Selected: {totalValue} / {requiredValue} required 
+                    {(hasAce || hasMajor) && (
+                      <span className="text-sm ml-1">
+                        ({hasAce ? 'Ace = 11' : ''}{hasAce && hasMajor ? ', ' : ''}{hasMajor ? 'Major = their #' : ''})
+                      </span>
+                    )}
                   </div>
                   <div className="flex gap-2">
                     <Button 

@@ -463,19 +463,32 @@ export function getNumericMinorCards(hand: TarotCard[]): MinorArcanaCard[] {
   );
 }
 
+export function getCardsForWizardCost(hand: TarotCard[], excludeCardId?: string): TarotCard[] {
+  return hand.filter(card => {
+    if (excludeCardId && card.id === excludeCardId) return false;
+    if (card.type === 'major') return true;
+    if (card.type === 'minor' && !isCourtCard(card)) return true;
+    return false;
+  });
+}
+
 export function canPayMajorArcanaCost(hand: TarotCard[], majorNumber: number, ruleSet: RuleSet = 'apprentice'): boolean {
   if (majorNumber === 0) return true;
-  const numericCards = getNumericMinorCards(hand);
-  const totalValue = numericCards.reduce((sum, card) => {
-    if (ruleSet === 'wizard' && card.rank === 'Ace') {
+  const payableCards = getCardsForWizardCost(hand);
+  const totalValue = payableCards.reduce((sum, card) => {
+    if (card.type === 'major') {
+      return sum + card.number;
+    }
+    if (ruleSet === 'wizard' && card.type === 'minor' && card.rank === 'Ace') {
       return sum + 11;
     }
-    return sum + card.value;
+    return sum + (card.type === 'minor' ? card.value : 0);
   }, 0);
   return totalValue >= majorNumber;
 }
 
-export function getWizardCostValue(card: MinorArcanaCard): number {
+export function getWizardCostValue(card: TarotCard): number {
+  if (card.type === 'major') return card.number;
   if (card.rank === 'Ace') return 11;
   return card.value;
 }
