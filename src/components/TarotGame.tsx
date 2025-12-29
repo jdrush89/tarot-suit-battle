@@ -9,6 +9,7 @@ import {
   MinorArcanaCard,
   MajorArcanaCard,
   Suit,
+  RuleSet,
   createInitialState,
   drawCard,
   drawMultipleCards,
@@ -29,14 +30,16 @@ import {
   getEffectiveSuit,
   takeFaceUpCard,
   refillFaceUpCards,
+  getNumericMinorCards,
+  canPayMajorArcanaCost,
 } from '@/lib/tarot';
 import { cn } from '@/lib/utils';
-import { ArrowClockwise, Play, HandPalm, Eye, X, Check, Lightning, Robot, Users, ListBullets, CardsThree, Stack } from '@phosphor-icons/react';
+import { ArrowClockwise, Play, HandPalm, Eye, X, Check, Lightning, Robot, Users, ListBullets, CardsThree, Stack, Sparkle, GraduationCap } from '@phosphor-icons/react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
 const SUITS: Suit[] = ['Cups', 'Wands', 'Pentacles', 'Swords'];
 
-type GameMode = 'select' | 'human' | 'ai';
+type GameMode = 'select' | 'selectRuleSet' | 'human' | 'ai';
 
 function getAIMove(state: GameState): { action: 'play'; card: TarotCardType } | { action: 'pass' } | { action: 'daughterChoice'; choice: 1 | 10 } | { action: 'suitSelect'; suit: Suit } {
   const aiHand = state.players[1].hand;
@@ -45,9 +48,14 @@ function getAIMove(state: GameState): { action: 'play'; card: TarotCardType } | 
     isMinorArcana(c) && !isSuitBlocked(state, getEffectiveSuit(c))
   ) as MinorArcanaCard[];
   
-  const playableMajorCards = aiHand.filter(c => 
-    isMajorArcana(c) && !areMajorArcanaBlocked(state)
-  ) as MajorArcanaCard[];
+  const playableMajorCards = aiHand.filter(c => {
+    if (!isMajorArcana(c) || areMajorArcanaBlocked(state)) return false;
+    if (state.ruleSet === 'wizard' && c.number > 0) {
+      const handWithoutCard = aiHand.filter(h => h.id !== c.id);
+      return canPayMajorArcanaCost(handWithoutCard, c.number);
+    }
+    return true;
+  }) as MajorArcanaCard[];
   
   for (const suit of SUITS) {
     const myScore = calculatePileScore(state.piles[suit].player2);
@@ -186,10 +194,12 @@ function getAICardInPlaySelection(state: GameState, actionType: string): { card:
 
 export function TarotGame() {
   const [gameMode, setGameMode] = useState<GameMode>('select');
-  const [gameState, setGameState] = useState<GameState>(createInitialState);
+  const [pendingGameMode, setPendingGameMode] = useState<'human' | 'ai'>('human');
+  const [gameState, setGameState] = useState<GameState>(() => createInitialState('apprentice'));
   const [selectedCard, setSelectedCard] = useState<TarotCardType | null>(null);
   const [message, setMessage] = useState<string>('Select a suit card for the opening round');
   const [selectedForDiscard, setSelectedForDiscard] = useState<Set<string>>(new Set());
+  const [selectedForWizardCost, setSelectedForWizardCost] = useState<Set<string>>(new Set());
   const [showOpponentHand, setShowOpponentHand] = useState(false);
   const [isAIThinking, setIsAIThinking] = useState(false);
   const [showGameLog, setShowGameLog] = useState(false);
@@ -804,6 +814,25 @@ export function TarotGame() {
           return newState;
         });
       } else if (isMajorArcana(card)) {
+        if (gameState.ruleSet === 'wizard' && card.number > 0) {
+          const playerIdx = gameState.currentPlayer - 1;
+          const playerHand = gameState.players[playerIdx].hand.filter(c => c.id !== card.id);
+          if (!canPayMajorArcanaCost(playerHand, card.number)) {
+            setMessage(`Not enough numeric cards to pay cost of ${card.number}!`);
+            return;
+          }
+          setMessage(`Select numeric cards totaling ${card.number} or more to discard`);
+          setSelectedForWizardCost(new Set());
+          setGameState(prev => ({
+            ...prev,
+            pendingAction: { 
+              type: 'wizard_major_cost', 
+              majorCardToPlay: card,
+              strengthPlaysRemaining: prev.pendingAction?.strengthPlaysRemaining
+            },
+          }));
+          return;
+        }
         setGameState(prev => {
           let newState = handleMajorArcana(card, { ...prev, pendingAction: undefined });
           const remaining = (prev.pendingAction?.strengthPlaysRemaining || 1) - 1;
@@ -827,11 +856,25 @@ export function TarotGame() {
         return newState;
       });
     } else if (isMajorArcana(card)) {
+      if (gameState.ruleSet === 'wizard' && card.number > 0) {
+        const playerIdx = gameState.currentPlayer - 1;
+        if (!canPayMajorArcanaCost(gameState.players[playerIdx].hand.filter(c => c.id !== card.id), card.number)) {
+          setMessage(`Not enough numeric cards to pay cost of ${card.number}!`);
+          return;
+        }
+        setMessage(`Select numeric cards totaling ${card.number} or more to discard`);
+        setSelectedForWizardCost(new Set());
+        setGameState(prev => ({
+          ...prev,
+          pendingAction: { type: 'wizard_major_cost', majorCardToPlay: card },
+        }));
+        return;
+      }
       setGameState(prev => handleMajorArcana(card, prev));
     }
     
     setSelectedCard(null);
-  }, [gameState.pendingAction, playMinorCard, handleMajorArcana, endTurnWithDraw]);
+  }, [gameState.pendingAction, gameState.ruleSet, gameState.currentPlayer, gameState.players, playMinorCard, handleMajorArcana, endTurnWithDraw]);
 
   const handlePass = useCallback(() => {
     if (gameState.pendingAction?.type === 'strength_play') {
@@ -1120,6 +1163,58 @@ export function TarotGame() {
     });
   }, [selectedForDiscard, endTurnWithDraw]);
 
+  const handleWizardCostConfirm = useCallback(() => {
+    setGameState(prev => {
+      if (prev.pendingAction?.type !== 'wizard_major_cost' || !prev.pendingAction.majorCardToPlay) {
+        return prev;
+      }
+      
+      const majorCard = prev.pendingAction.majorCardToPlay;
+      const playerIdx = prev.currentPlayer - 1;
+      
+      const selectedCards = prev.players[playerIdx].hand.filter(c => 
+        selectedForWizardCost.has(c.id) && isMinorArcana(c)
+      ) as MinorArcanaCard[];
+      
+      const totalValue = selectedCards.reduce((sum, c) => sum + c.value, 0);
+      
+      if (totalValue < majorCard.number) {
+        setMessage(`Need ${majorCard.number}, selected only ${totalValue}`);
+        return prev;
+      }
+      
+      let newState: GameState = { ...prev, pendingAction: undefined };
+      newState.players = [...newState.players] as [typeof newState.players[0], typeof newState.players[1]];
+      newState.players[playerIdx] = {
+        ...newState.players[playerIdx],
+        hand: newState.players[playerIdx].hand.filter(c => !selectedForWizardCost.has(c.id)),
+      };
+      
+      newState.discard = [...newState.discard, ...selectedCards];
+      
+      const costLogMessage = `Discarded ${selectedCards.map(c => getCardDisplayName(c)).join(', ')} (cost: ${totalValue}) to play ${majorCard.name}`;
+      newState.gameLog = [...newState.gameLog, { 
+        player: prev.currentPlayer, 
+        action: 'effect', 
+        message: costLogMessage, 
+        timestamp: Date.now() 
+      }];
+      
+      setSelectedForWizardCost(new Set());
+      
+      const strengthRemaining = prev.pendingAction.strengthPlaysRemaining;
+      
+      newState = handleMajorArcana(majorCard, newState);
+      
+      if (strengthRemaining && strengthRemaining > 1 && !newState.pendingAction) {
+        newState.pendingAction = { type: 'strength_play', strengthPlaysRemaining: strengthRemaining - 1 };
+        setMessage(`Strength: Play ${strengthRemaining - 1} more card(s)`);
+      }
+      
+      return newState;
+    });
+  }, [selectedForWizardCost, handleMajorArcana]);
+
   const handleWorldPick = useCallback((card: TarotCardType) => {
     setGameState(prev => {
       if (prev.pendingAction?.type !== 'world_pick') return prev;
@@ -1198,26 +1293,32 @@ export function TarotGame() {
     });
   }, [endTurnWithDraw]);
 
-  const handleNewGame = useCallback(() => {
-    setGameState(createInitialState());
+  const handleNewGame = useCallback((ruleSet: RuleSet = gameState.ruleSet) => {
+    setGameState(createInitialState(ruleSet));
     setSelectedCard(null);
     setMessage('Select a suit card for the opening round');
     setSelectedForDiscard(new Set());
+    setSelectedForWizardCost(new Set());
     setShowOpponentHand(false);
     setIsAIThinking(false);
     setShowGameLog(false);
     setShowDiscardPile(false);
-  }, []);
+  }, [gameState.ruleSet]);
 
   const handleBackToMenu = useCallback(() => {
     setGameMode('select');
-    handleNewGame();
+    handleNewGame('apprentice');
   }, [handleNewGame]);
 
-  const startGame = useCallback((mode: GameMode) => {
-    setGameMode(mode);
-    handleNewGame();
-  }, [handleNewGame]);
+  const selectGameMode = useCallback((mode: 'human' | 'ai') => {
+    setPendingGameMode(mode);
+    setGameMode('selectRuleSet');
+  }, []);
+
+  const startGame = useCallback((ruleSet: RuleSet) => {
+    setGameMode(pendingGameMode);
+    handleNewGame(ruleSet);
+  }, [handleNewGame, pendingGameMode]);
 
   useEffect(() => {
     if (!isAITurn || isAIThinking || gameState.phase === 'gameOver') return;
@@ -1330,6 +1431,33 @@ export function TarotGame() {
         return;
       }
 
+      if (gameState.pendingAction?.type === 'wizard_major_cost' && gameState.pendingAction.majorCardToPlay) {
+        const majorCard = gameState.pendingAction.majorCardToPlay;
+        const numericCards = getNumericMinorCards(gameState.players[1].hand.filter(c => c.id !== majorCard.id));
+        
+        const sortedCards = [...numericCards].sort((a, b) => a.value - b.value);
+        let totalSelected = 0;
+        const cardsToDiscard: string[] = [];
+        
+        for (const card of sortedCards) {
+          if (totalSelected >= majorCard.number) break;
+          cardsToDiscard.push(card.id);
+          totalSelected += card.value;
+        }
+        
+        if (totalSelected >= majorCard.number) {
+          setSelectedForWizardCost(new Set(cardsToDiscard));
+          setTimeout(() => {
+            handleWizardCostConfirm();
+            setIsAIThinking(false);
+          }, 300);
+        } else {
+          setGameState(prev => ({ ...prev, pendingAction: undefined }));
+          setIsAIThinking(false);
+        }
+        return;
+      }
+
       if (gameState.pendingAction?.type === 'draw_choice') {
         if (gameState.faceUpCards.length > 0 && Math.random() > 0.3) {
           const bestCard = gameState.faceUpCards.reduce((best, card) => {
@@ -1358,7 +1486,7 @@ export function TarotGame() {
     };
 
     runAITurn();
-  }, [isAITurn, isAIThinking, gameState, handleOpeningCardSelect, handleSkipOpening, handleDaughterChoice, handleSuitSelection, handleCardInPlaySelection, handlePlayCard, handlePass, handleStarSuitChange, handleWorldPick, endTurnWithDraw, handleDrawFromDeck, handleDrawFaceUp]);
+  }, [isAITurn, isAIThinking, gameState, handleOpeningCardSelect, handleSkipOpening, handleDaughterChoice, handleSuitSelection, handleCardInPlaySelection, handlePlayCard, handlePass, handleStarSuitChange, handleWorldPick, handleWizardCostConfirm, endTurnWithDraw, handleDrawFromDeck, handleDrawFaceUp]);
 
   useEffect(() => {
     if (gameMode !== 'ai' || !gameState.canCancelWithMagician || gameState.currentPlayer !== 1) return;
@@ -1385,12 +1513,22 @@ export function TarotGame() {
       return card.type === 'minor';
     }
     if (gameState.phase === 'playing') {
+      if (gameState.pendingAction?.type === 'wizard_major_cost') {
+        return false;
+      }
       if (gameState.pendingAction?.type === 'strength_play') {
         if (card.type === 'minor' && isSuitBlocked(gameState, getEffectiveSuit(card))) {
           return false;
         }
         if (card.type === 'major' && areMajorArcanaBlocked(gameState)) {
           return false;
+        }
+        if (card.type === 'major' && gameState.ruleSet === 'wizard' && (card as MajorArcanaCard).number > 0) {
+          const playerIdx = gameState.currentPlayer - 1;
+          const playerHand = gameState.players[playerIdx].hand.filter(c => c.id !== card.id);
+          if (!canPayMajorArcanaCost(playerHand, (card as MajorArcanaCard).number)) {
+            return false;
+          }
         }
         return true;
       }
@@ -1408,6 +1546,13 @@ export function TarotGame() {
       }
       if (card.type === 'major' && areMajorArcanaBlocked(gameState)) {
         return false;
+      }
+      if (card.type === 'major' && gameState.ruleSet === 'wizard' && (card as MajorArcanaCard).number > 0) {
+        const playerIdx = gameState.currentPlayer - 1;
+        const playerHand = gameState.players[playerIdx].hand.filter(c => c.id !== card.id);
+        if (!canPayMajorArcanaCost(playerHand, (card as MajorArcanaCard).number)) {
+          return false;
+        }
       }
       return true;
     }
@@ -1439,7 +1584,7 @@ export function TarotGame() {
             <Button 
               size="lg" 
               className="w-full h-20 text-xl gap-4"
-              onClick={() => startGame('human')}
+              onClick={() => selectGameMode('human')}
             >
               <Users size={32} weight="duotone" />
               2 Player Mode
@@ -1449,7 +1594,7 @@ export function TarotGame() {
               size="lg" 
               variant="secondary"
               className="w-full h-20 text-xl gap-4"
-              onClick={() => startGame('ai')}
+              onClick={() => selectGameMode('ai')}
             >
               <Robot size={32} weight="duotone" />
               Play vs AI
@@ -1459,6 +1604,68 @@ export function TarotGame() {
           <p className="text-center text-muted-foreground text-sm mt-8">
             Play cards to build piles. Court cards and Major Arcana have special effects.
           </p>
+        </motion.div>
+      </div>
+    );
+  }
+
+  if (gameMode === 'selectRuleSet') {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <motion.div 
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="max-w-lg w-full"
+        >
+          <div className="text-center mb-8">
+            <h1 className="font-display text-3xl md:text-4xl font-bold text-foreground mb-3">
+              Choose Your Rules
+            </h1>
+            <p className="text-muted-foreground">
+              {pendingGameMode === 'ai' ? 'Playing vs AI' : '2 Player Mode'}
+            </p>
+          </div>
+          
+          <div className="space-y-4">
+            <Button 
+              size="lg" 
+              variant="secondary"
+              className="w-full h-auto py-6 flex-col gap-2 items-start text-left"
+              onClick={() => startGame('apprentice')}
+            >
+              <div className="flex items-center gap-3 w-full">
+                <GraduationCap size={32} weight="duotone" className="text-primary flex-shrink-0" />
+                <div>
+                  <div className="text-xl font-display">Apprentice</div>
+                  <div className="text-sm text-muted-foreground font-normal mt-1">
+                    Standard rules. Play Major Arcana freely from your hand.
+                  </div>
+                </div>
+              </div>
+            </Button>
+            
+            <Button 
+              size="lg" 
+              className="w-full h-auto py-6 flex-col gap-2 items-start text-left"
+              onClick={() => startGame('wizard')}
+            >
+              <div className="flex items-center gap-3 w-full">
+                <Sparkle size={32} weight="duotone" className="text-accent flex-shrink-0" />
+                <div>
+                  <div className="text-xl font-display">Wizard</div>
+                  <div className="text-sm text-muted-foreground font-normal mt-1">
+                    To play a Major Arcana, you must discard numeric cards (1-10) that add up to its number or more.
+                  </div>
+                </div>
+              </div>
+            </Button>
+          </div>
+          
+          <div className="flex justify-center mt-6">
+            <Button variant="ghost" onClick={() => setGameMode('select')}>
+              ← Back
+            </Button>
+          </div>
         </motion.div>
       </div>
     );
@@ -1477,6 +1684,13 @@ export function TarotGame() {
         </header>
         
         <div className="mb-4 flex flex-wrap items-center justify-center gap-4">
+          {gameState.ruleSet === 'wizard' && (
+            <div className="rounded-full px-3 py-1 bg-primary/20 text-primary text-sm flex items-center gap-1">
+              <Sparkle size={14} weight="fill" />
+              Wizard Mode
+            </div>
+          )}
+          
           {gameMode === 'ai' && isAIThinking && (
             <div className="rounded-full px-3 py-1 bg-primary/20 text-primary text-sm flex items-center gap-2">
               <Robot size={16} className="animate-pulse" />
@@ -1501,7 +1715,7 @@ export function TarotGame() {
               <ListBullets className="mr-1" />
               Log
             </Button>
-            <Button variant="outline" size="sm" onClick={handleNewGame}>
+            <Button variant="outline" size="sm" onClick={() => handleNewGame()}>
               <ArrowClockwise className="mr-1" />
               New Game
             </Button>
@@ -1734,6 +1948,90 @@ export function TarotGame() {
           </div>
         )}
 
+        {gameState.pendingAction?.type === 'wizard_major_cost' && gameState.pendingAction.majorCardToPlay && (gameMode !== 'ai' || gameState.currentPlayer === 1) && (
+          <motion.div 
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mb-6 p-4 rounded-xl border-2 border-primary bg-gradient-to-br from-secondary to-primary/10"
+          >
+            <h3 className="font-display text-lg mb-2 text-center text-foreground flex items-center justify-center gap-2">
+              <Sparkle className="text-primary" />
+              Wizard Cost: Discard numeric cards totaling {gameState.pendingAction.majorCardToPlay.number}+
+            </h3>
+            <p className="text-sm text-muted-foreground text-center mb-4">
+              Playing: {gameState.pendingAction.majorCardToPlay.name} (#{gameState.pendingAction.majorCardToPlay.number})
+            </p>
+            <div className="flex flex-wrap gap-3 justify-center mb-4">
+              {getNumericMinorCards(currentPlayer.hand.filter(c => c.id !== gameState.pendingAction?.majorCardToPlay?.id)).map(card => {
+                const isSelected = selectedForWizardCost.has(card.id);
+                return (
+                  <div key={card.id} className="relative">
+                    <TarotCard
+                      card={card}
+                      onClick={() => {
+                        setSelectedForWizardCost(prev => {
+                          const newSet = new Set(prev);
+                          if (newSet.has(card.id)) {
+                            newSet.delete(card.id);
+                          } else {
+                            newSet.add(card.id);
+                          }
+                          return newSet;
+                        });
+                      }}
+                      selected={isSelected}
+                    />
+                    {isSelected && (
+                      <div className="absolute -top-2 -right-2 bg-primary text-primary-foreground rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold">
+                        ✓
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+            {(() => {
+              const selectedCards = currentPlayer.hand.filter(c => 
+                selectedForWizardCost.has(c.id) && isMinorArcana(c)
+              ) as MinorArcanaCard[];
+              const totalValue = selectedCards.reduce((sum, c) => sum + c.value, 0);
+              const requiredValue = gameState.pendingAction?.majorCardToPlay?.number || 0;
+              const isEnough = totalValue >= requiredValue;
+              
+              return (
+                <div className="flex flex-col items-center gap-3">
+                  <div className={cn(
+                    "text-lg font-display px-4 py-2 rounded-full",
+                    isEnough ? "bg-primary/20 text-primary" : "bg-muted text-muted-foreground"
+                  )}>
+                    Selected: {totalValue} / {requiredValue} required
+                  </div>
+                  <div className="flex gap-2">
+                    <Button 
+                      onClick={handleWizardCostConfirm}
+                      disabled={!isEnough}
+                    >
+                      <Check className="mr-1" />
+                      Confirm & Play
+                    </Button>
+                    <Button 
+                      variant="outline" 
+                      onClick={() => {
+                        setSelectedForWizardCost(new Set());
+                        setGameState(prev => ({ ...prev, pendingAction: undefined }));
+                        setMessage(`Player ${gameState.currentPlayer}'s turn`);
+                      }}
+                    >
+                      <X className="mr-1" />
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              );
+            })()}
+          </motion.div>
+        )}
+
         {gameState.pendingAction?.type === 'world_pick' && (gameMode !== 'ai' || gameState.currentPlayer === 1) && (
           <motion.div 
             initial={{ opacity: 0, y: 10 }}
@@ -1876,7 +2174,7 @@ export function TarotGame() {
               <p className="text-xl text-foreground mb-6">
                 {gameState.winningMessage}
               </p>
-              <Button size="lg" onClick={handleNewGame}>
+              <Button size="lg" onClick={() => handleNewGame()}>
                 <Play className="mr-2" />
                 Play Again
               </Button>

@@ -39,13 +39,16 @@ export interface Player {
   pileScores: Record<Suit, number>;
 }
 
+export type RuleSet = 'apprentice' | 'wizard';
+
 export interface PendingAction {
   type: 'fool_discard' | 'daughter_choice' | 'high_priestess_suit' | 'emperor_swap' | 
         'hierophant_halve' | 'strength_play' | 'death_discard' | 'temperance_take' |
-        'tower_double' | 'star_suit' | 'judgment_suit' | 'select_cards_discard' | 'draw_choice' | 'world_pick';
+        'tower_double' | 'star_suit' | 'judgment_suit' | 'select_cards_discard' | 'draw_choice' | 'world_pick' | 'wizard_major_cost';
   card?: TarotCard;
   strengthPlaysRemaining?: number;
   cardToModify?: MinorArcanaCard;
+  majorCardToPlay?: MajorArcanaCard;
 }
 
 export interface GameLogEntry {
@@ -80,6 +83,7 @@ export interface GameState {
   lastOpponentDraw?: TarotCard;
   lastOpponentDrawWasBlind?: boolean;
   showOpponentAction?: boolean;
+  ruleSet: RuleSet;
 }
 
 const SUITS: Suit[] = ['Cups', 'Wands', 'Pentacles', 'Swords'];
@@ -335,7 +339,7 @@ export function getSuitsWhereOpponentLeads(state: GameState, player: 1 | 2): Sui
   return suits;
 }
 
-export function createInitialState(): GameState {
+export function createInitialState(ruleSet: RuleSet = 'apprentice'): GameState {
   const deck = shuffle(createDeck());
   
   const player1Hand: TarotCard[] = [];
@@ -384,7 +388,21 @@ export function createInitialState(): GameState {
     targetToWin: 21,
     faceUpCards,
     gameLog: [],
+    ruleSet,
   };
+}
+
+export function getNumericMinorCards(hand: TarotCard[]): MinorArcanaCard[] {
+  return hand.filter((card): card is MinorArcanaCard => 
+    card.type === 'minor' && !isCourtCard(card)
+  );
+}
+
+export function canPayMajorArcanaCost(hand: TarotCard[], majorNumber: number): boolean {
+  if (majorNumber === 0) return true;
+  const numericCards = getNumericMinorCards(hand);
+  const totalValue = numericCards.reduce((sum, card) => sum + card.value, 0);
+  return totalValue >= majorNumber;
 }
 
 export function refillFaceUpCards(state: GameState): GameState {
