@@ -2212,9 +2212,9 @@ export function TarotGame() {
             >
               <div className="flex items-center gap-3 w-full">
                 <GraduationCap size={32} weight="duotone" className="text-primary flex-shrink-0" />
-                <div>
+                <div className="min-w-0 flex-1">
                   <div className="text-xl font-display">Apprentice</div>
-                  <div className="text-sm text-muted-foreground font-normal mt-1">
+                  <div className="text-sm text-muted-foreground font-normal mt-1 whitespace-normal break-words">
                     Standard rules. Play Major Arcana freely from your hand.
                   </div>
                 </div>
@@ -2228,9 +2228,9 @@ export function TarotGame() {
             >
               <div className="flex items-center gap-3 w-full">
                 <Sparkle size={32} weight="duotone" className="text-accent flex-shrink-0" />
-                <div>
+                <div className="min-w-0 flex-1">
                   <div className="text-xl font-display">Wizard</div>
-                  <div className="text-sm text-muted-foreground font-normal mt-1">
+                  <div className="text-sm text-muted-foreground font-normal mt-1 whitespace-normal break-words">
                     To play a Major Arcana, you must discard numeric cards (1-10) that add up to its number or more.
                   </div>
                 </div>
