@@ -485,6 +485,7 @@ export function TarotGame() {
     
     if (card.rank === 'Daughter' && !card.daughterChoice) {
       newState.pendingAction = { type: 'daughter_choice', card };
+      setMessage('Daughter: Choose value 1 or 10');
       return newState;
     }
     
@@ -1501,10 +1502,10 @@ export function TarotGame() {
                     Empty
                   </div>
                 ) : (
-                  <div className="flex -space-x-20 relative pointer-events-none">
+                  <div className="flex -space-x-20 relative">
                     {gameState.discard.slice(-3).map((card, i) => (
-                      <div key={card.id} style={{ zIndex: i }}>
-                        <TarotCard card={card} disabled enableHoverPreview={false} inPile showEffect={card.type === 'major'} />
+                      <div key={card.id} style={{ zIndex: i }} className="pointer-events-auto">
+                        <TarotCard card={card} disabled enableHoverPreview={true} inPile showEffect={card.type === 'major'} />
                       </div>
                     ))}
                     {gameState.discard.length > 3 && (
@@ -1800,9 +1801,9 @@ export function TarotGame() {
           </div>
         </div>
 
-        {gameState.pendingAction?.type === 'daughter_choice' && (
-          <Dialog open={true}>
-            <DialogContent>
+        {gameState.pendingAction?.type === 'daughter_choice' && (gameMode !== 'ai' || gameState.currentPlayer === 1) && (
+          <Dialog open={true} onOpenChange={() => {}}>
+            <DialogContent className="[&>button]:hidden" onPointerDownOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}>
               <DialogHeader>
                 <DialogTitle>Daughter's Choice</DialogTitle>
                 <DialogDescription>
