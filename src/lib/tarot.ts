@@ -97,6 +97,7 @@ export interface GameState {
   ruleSet: RuleSet;
   persistentMajorArcana: PersistentMajorArcana[];
   gallery: TarotCard[];
+  extraDrawsThisTurn: number;
 }
 
 const SUITS: Suit[] = ['Cups', 'Wands', 'Pentacles', 'Swords'];
@@ -452,6 +453,7 @@ export function createInitialState(ruleSet: RuleSet = 'apprentice'): GameState {
     ruleSet,
     persistentMajorArcana: [],
     gallery: [],
+    extraDrawsThisTurn: 0,
   };
 }
 

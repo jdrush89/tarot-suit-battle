@@ -247,17 +247,22 @@ export function TarotGame() {
     return newState;
   }, []);
 
-  const promptDrawChoice = useCallback((state: GameState): GameState => {
-    setMessage('Choose a card to draw');
+  const promptDrawChoice = useCallback((state: GameState, drawsRemaining?: number): GameState => {
+    const totalDraws = drawsRemaining ?? (1 + (state.extraDrawsThisTurn || 0) + getExtraDrawsPerTurn(state, state.currentPlayer));
+    if (totalDraws > 1) {
+      setMessage(`Choose a card to draw (${totalDraws} draws remaining)`);
+    } else {
+      setMessage('Choose a card to draw');
+    }
     return {
       ...state,
-      pendingAction: { type: 'draw_choice' },
+      pendingAction: { type: 'draw_choice', strengthPlaysRemaining: totalDraws },
     };
   }, []);
 
   const completeDrawChoice = useCallback((state: GameState, card: TarotCardType, wasFaceUp: boolean = false): GameState => {
     const playerIdx = state.currentPlayer - 1;
-    let newState: GameState = { ...state, pendingAction: undefined };
+    let newState: GameState = { ...state };
     
     newState.players = [...newState.players] as [typeof newState.players[0], typeof newState.players[1]];
     newState.players[playerIdx] = {
@@ -284,6 +289,22 @@ export function TarotGame() {
       newState.showOpponentAction = true;
     }
     
+    const drawsRemaining = (state.pendingAction?.strengthPlaysRemaining || 1) - 1;
+    
+    if (drawsRemaining > 0) {
+      if (drawsRemaining > 1) {
+        setMessage(`Choose a card to draw (${drawsRemaining} draws remaining)`);
+      } else {
+        setMessage('Choose a card to draw (last draw)');
+      }
+      return {
+        ...newState,
+        pendingAction: { type: 'draw_choice', strengthPlaysRemaining: drawsRemaining },
+      };
+    }
+    
+    newState.pendingAction = undefined;
+    newState.extraDrawsThisTurn = 0;
     newState = advanceTurn(newState);
     setMessage(`Player ${newState.currentPlayer}'s turn`);
     return newState;
@@ -517,20 +538,13 @@ export function TarotGame() {
       const rankNum = parseInt(card.rank);
       
       if (rankNum === 2) {
-        const drawResult = drawCard(newState);
-        if (drawResult.card) {
-          newState = drawResult.newState;
-          newState.players[playerIdx] = {
-            ...newState.players[playerIdx],
-            hand: [...newState.players[playerIdx].hand, drawResult.card],
-          };
-          newState.gameLog = [...newState.gameLog, { 
-            player: state.currentPlayer, 
-            action: 'effect', 
-            message: `2 effect: Drew an extra card`, 
-            timestamp: Date.now() 
-          }];
-        }
+        newState.extraDrawsThisTurn = (newState.extraDrawsThisTurn || 0) + 1;
+        newState.gameLog = [...newState.gameLog, { 
+          player: state.currentPlayer, 
+          action: 'effect', 
+          message: `2 effect: Will draw an extra card this turn`, 
+          timestamp: Date.now() 
+        }];
       }
       
       if (rankNum === 3) {
@@ -2254,7 +2268,8 @@ export function TarotGame() {
 
   const cardsInPlay = getAllCardsInPlay(gameState);
   const showCardInPlaySelection = gameState.pendingAction && 
-    ['hierophant_halve', 'death_discard', 'tower_double', 'temperance_take', 'emperor_take', 'devil_double', 'minor_3_move', 'minor_8_increase'].includes(gameState.pendingAction.type);
+    ['hierophant_halve', 'death_discard', 'tower_double', 'temperance_take', 'emperor_take', 'devil_double', 'minor_3_move', 'minor_8_increase'].includes(gameState.pendingAction.type) &&
+    (gameMode !== 'ai' || gameState.currentPlayer === 1);
 
   if (gameMode === 'select') {
     return (
@@ -2649,7 +2664,7 @@ export function TarotGame() {
           </div>
         )}
 
-        {gameState.pendingAction?.type === 'star_suit' && (
+        {gameState.pendingAction?.type === 'star_suit' && (gameMode !== 'ai' || gameState.currentPlayer === 1) && (
           <div className="mb-6 p-4 rounded-xl border border-accent bg-accent/10">
             <h3 className="font-display text-lg mb-3 text-center">Choose a card and new suit:</h3>
             <div className="flex flex-wrap gap-4 justify-center">
