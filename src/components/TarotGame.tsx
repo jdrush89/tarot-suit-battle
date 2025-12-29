@@ -1,4 +1,4 @@
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Button } from '@/components/ui/button';
 import { TarotCard, CardBack } from '@/components/TarotCard';
@@ -29,17 +29,169 @@ import {
   getEffectiveSuit,
 } from '@/lib/tarot';
 import { cn } from '@/lib/utils';
-import { ArrowClockwise, Play, HandPalm, Eye, X, Check, Lightning } from '@phosphor-icons/react';
+import { ArrowClockwise, Play, HandPalm, Eye, X, Check, Lightning, Robot, Users } from '@phosphor-icons/react';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 
 const SUITS: Suit[] = ['Cups', 'Wands', 'Pentacles', 'Swords'];
 
+type GameMode = 'select' | 'human' | 'ai';
+
+function getAIMove(state: GameState): { action: 'play'; card: TarotCardType } | { action: 'pass' } | { action: 'daughterChoice'; choice: 1 | 10 } | { action: 'suitSelect'; suit: Suit } {
+  const aiHand = state.players[1].hand;
+  
+  const playableMinorCards = aiHand.filter(c => 
+    isMinorArcana(c) && !isSuitBlocked(state, getEffectiveSuit(c))
+  ) as MinorArcanaCard[];
+  
+  const playableMajorCards = aiHand.filter(c => 
+    isMajorArcana(c) && !areMajorArcanaBlocked(state)
+  ) as MajorArcanaCard[];
+  
+  for (const suit of SUITS) {
+    const myScore = calculatePileScore(state.piles[suit].player2);
+    const oppScore = calculatePileScore(state.piles[suit].player1);
+    const diff = myScore - oppScore;
+    const needed = state.targetToWin - diff;
+    
+    if (needed > 0 && needed <= 10) {
+      const perfectCard = playableMinorCards.find(c => {
+        const effectiveSuit = getEffectiveSuit(c);
+        if (effectiveSuit !== suit) return false;
+        if (c.rank === 'Daughter') return needed === 1 || needed === 10;
+        return c.value === needed;
+      });
+      if (perfectCard) {
+        return { action: 'play', card: perfectCard };
+      }
+    }
+  }
+  
+  const simpleMajors = playableMajorCards.filter(c => 
+    [3, 6, 7, 21].includes(c.number)
+  );
+  if (simpleMajors.length > 0 && Math.random() > 0.7) {
+    return { action: 'play', card: simpleMajors[0] };
+  }
+  
+  if (playableMinorCards.length > 0) {
+    const sortedCards = [...playableMinorCards].sort((a, b) => {
+      const aScore = calculatePileScore(state.piles[getEffectiveSuit(a)].player2);
+      const bScore = calculatePileScore(state.piles[getEffectiveSuit(b)].player2);
+      return bScore - aScore;
+    });
+    return { action: 'play', card: sortedCards[0] };
+  }
+  
+  return { action: 'pass' };
+}
+
+function getAIDaughterChoice(state: GameState): 1 | 10 {
+  if (!state.pendingAction?.card || state.pendingAction.card.type !== 'minor') return 1;
+  
+  const card = state.pendingAction.card;
+  const suit = getEffectiveSuit(card);
+  const myScore = calculatePileScore(state.piles[suit].player2);
+  const oppScore = calculatePileScore(state.piles[suit].player1);
+  const diff = myScore - oppScore;
+  
+  if (diff + 10 === state.targetToWin) return 10;
+  if (diff + 1 === state.targetToWin) return 1;
+  
+  return diff < state.targetToWin - 5 ? 10 : 1;
+}
+
+function getAISuitSelection(state: GameState, actionType: string): Suit {
+  if (actionType === 'high_priestess_suit') {
+    let bestSuit: Suit = 'Cups';
+    let biggestLead = -Infinity;
+    for (const suit of SUITS) {
+      const oppScore = calculatePileScore(state.piles[suit].player1);
+      const myScore = calculatePileScore(state.piles[suit].player2);
+      const lead = oppScore - myScore;
+      if (lead > biggestLead) {
+        biggestLead = lead;
+        bestSuit = suit;
+      }
+    }
+    return bestSuit;
+  }
+  
+  if (actionType === 'emperor_swap') {
+    let bestSuit: Suit = 'Cups';
+    let biggestDiff = -Infinity;
+    for (const suit of SUITS) {
+      if (isPileProtected(state, suit, 1) || isPileProtected(state, suit, 2)) continue;
+      const oppScore = calculatePileScore(state.piles[suit].player1);
+      const myScore = calculatePileScore(state.piles[suit].player2);
+      const diff = oppScore - myScore;
+      if (diff > biggestDiff) {
+        biggestDiff = diff;
+        bestSuit = suit;
+      }
+    }
+    return bestSuit;
+  }
+  
+  if (actionType === 'judgment_suit') {
+    let bestSuit: Suit = 'Cups';
+    let biggestLead = -Infinity;
+    for (const suit of SUITS) {
+      const oppScore = calculatePileScore(state.piles[suit].player1);
+      const myScore = calculatePileScore(state.piles[suit].player2);
+      const lead = oppScore - myScore;
+      if (lead > biggestLead) {
+        biggestLead = lead;
+        bestSuit = suit;
+      }
+    }
+    return bestSuit;
+  }
+  
+  return SUITS[Math.floor(Math.random() * SUITS.length)];
+}
+
+function getAICardInPlaySelection(state: GameState, actionType: string): { card: MinorArcanaCard; suit: Suit; player: 1 | 2 } | null {
+  const cardsInPlay = getAllCardsInPlay(state);
+  
+  if (actionType === 'hierophant_halve' || actionType === 'death_discard') {
+    const opponentCards = cardsInPlay.filter(c => 
+      c.player === 1 && !isPileProtected(state, c.suit, 1)
+    );
+    if (opponentCards.length > 0) {
+      return opponentCards.sort((a, b) => b.card.value - a.card.value)[0];
+    }
+  }
+  
+  if (actionType === 'tower_double') {
+    const myCards = cardsInPlay.filter(c => c.player === 2);
+    if (myCards.length > 0) {
+      return myCards.sort((a, b) => b.card.value - a.card.value)[0];
+    }
+  }
+  
+  if (actionType === 'temperance_take') {
+    const losingSuits = getSuitsWhereOpponentLeads(state, 2);
+    const validCards = cardsInPlay.filter(c => 
+      c.player === 1 && losingSuits.includes(c.suit)
+    );
+    if (validCards.length > 0) {
+      return validCards.sort((a, b) => b.card.value - a.card.value)[0];
+    }
+  }
+  
+  return cardsInPlay[0] || null;
+}
+
 export function TarotGame() {
+  const [gameMode, setGameMode] = useState<GameMode>('select');
   const [gameState, setGameState] = useState<GameState>(createInitialState);
   const [selectedCard, setSelectedCard] = useState<TarotCardType | null>(null);
   const [message, setMessage] = useState<string>('Select a suit card for the opening round');
   const [selectedForDiscard, setSelectedForDiscard] = useState<Set<string>>(new Set());
   const [showOpponentHand, setShowOpponentHand] = useState(false);
+  const [isAIThinking, setIsAIThinking] = useState(false);
+
+  const isAITurn = gameMode === 'ai' && gameState.currentPlayer === 2 && gameState.phase !== 'gameOver';
 
   const currentPlayerIndex = gameState.currentPlayer - 1;
   const currentPlayer = gameState.players[currentPlayerIndex];
@@ -917,7 +1069,122 @@ export function TarotGame() {
     setMessage('Select a suit card for the opening round');
     setSelectedForDiscard(new Set());
     setShowOpponentHand(false);
+    setIsAIThinking(false);
   }, []);
+
+  const handleBackToMenu = useCallback(() => {
+    setGameMode('select');
+    handleNewGame();
+  }, [handleNewGame]);
+
+  const startGame = useCallback((mode: GameMode) => {
+    setGameMode(mode);
+    handleNewGame();
+  }, [handleNewGame]);
+
+  useEffect(() => {
+    if (!isAITurn || isAIThinking || gameState.phase === 'gameOver') return;
+
+    const runAITurn = async () => {
+      setIsAIThinking(true);
+      await new Promise(resolve => setTimeout(resolve, 800));
+
+      if (gameState.phase === 'opening') {
+        const aiHand = gameState.players[1].hand;
+        const minorCards = aiHand.filter(isMinorArcana) as MinorArcanaCard[];
+        
+        if (minorCards.length > 0) {
+          const card = minorCards[Math.floor(Math.random() * minorCards.length)];
+          handleOpeningCardSelect(card);
+        } else {
+          handleSkipOpening();
+        }
+        setIsAIThinking(false);
+        return;
+      }
+
+      if (gameState.pendingAction?.type === 'daughter_choice') {
+        const choice = getAIDaughterChoice(gameState);
+        handleDaughterChoice(choice);
+        setIsAIThinking(false);
+        return;
+      }
+
+      if (gameState.pendingAction?.type === 'high_priestess_suit' || 
+          gameState.pendingAction?.type === 'emperor_swap' || 
+          gameState.pendingAction?.type === 'judgment_suit') {
+        const suit = getAISuitSelection(gameState, gameState.pendingAction.type);
+        handleSuitSelection(suit);
+        setIsAIThinking(false);
+        return;
+      }
+
+      if (gameState.pendingAction?.type === 'hierophant_halve' ||
+          gameState.pendingAction?.type === 'death_discard' ||
+          gameState.pendingAction?.type === 'tower_double' ||
+          gameState.pendingAction?.type === 'temperance_take') {
+        const selection = getAICardInPlaySelection(gameState, gameState.pendingAction.type);
+        if (selection) {
+          handleCardInPlaySelection(selection);
+        } else {
+          setGameState(prev => ({ ...prev, pendingAction: undefined }));
+        }
+        setIsAIThinking(false);
+        return;
+      }
+
+      if (gameState.pendingAction?.type === 'fool_discard') {
+        setGameState(prev => {
+          const playerIdx = 1;
+          let newState: GameState = { ...prev, pendingAction: undefined };
+          newState = endTurnWithDraw(newState);
+          setMessage(`Player ${newState.currentPlayer}'s turn`);
+          return newState;
+        });
+        setIsAIThinking(false);
+        return;
+      }
+
+      if (gameState.pendingAction?.type === 'strength_play') {
+        const aiHand = gameState.players[1].hand;
+        const playableMinorCards = aiHand.filter(c => 
+          isMinorArcana(c) && !isSuitBlocked(gameState, getEffectiveSuit(c as MinorArcanaCard))
+        );
+        
+        if (playableMinorCards.length > 0) {
+          handlePlayCard(playableMinorCards[0]);
+        } else {
+          handlePass();
+        }
+        setIsAIThinking(false);
+        return;
+      }
+
+      if (gameState.pendingAction?.type === 'star_suit') {
+        const aiHand = gameState.players[1].hand;
+        const minorCards = aiHand.filter(isMinorArcana) as MinorArcanaCard[];
+        if (minorCards.length > 0) {
+          const card = minorCards[0];
+          const otherSuits = ALL_SUITS.filter(s => s !== card.suit);
+          handleStarSuitChange(card.id, otherSuits[0]);
+        }
+        setIsAIThinking(false);
+        return;
+      }
+
+      const move = getAIMove(gameState);
+      
+      if (move.action === 'play') {
+        handlePlayCard(move.card);
+      } else {
+        handlePass();
+      }
+      
+      setIsAIThinking(false);
+    };
+
+    runAITurn();
+  }, [isAITurn, isAIThinking, gameState, handleOpeningCardSelect, handleSkipOpening, handleDaughterChoice, handleSuitSelection, handleCardInPlaySelection, handlePlayCard, handlePass, handleStarSuitChange, endTurnWithDraw]);
 
   const canPlayCard = (card: TarotCardType) => {
     if (gameState.phase === 'opening') {
@@ -951,6 +1218,52 @@ export function TarotGame() {
   const showCardInPlaySelection = gameState.pendingAction && 
     ['hierophant_halve', 'death_discard', 'tower_double', 'temperance_take'].includes(gameState.pendingAction.type);
 
+  if (gameMode === 'select') {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center p-4">
+        <motion.div 
+          initial={{ opacity: 0, y: 20 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="max-w-md w-full"
+        >
+          <div className="text-center mb-8">
+            <h1 className="font-display text-4xl md:text-5xl font-bold text-foreground mb-3">
+              ✧ Tarot Duel ✧
+            </h1>
+            <p className="text-muted-foreground text-lg">
+              First to lead by exactly 21 in any suit wins
+            </p>
+          </div>
+          
+          <div className="space-y-4">
+            <Button 
+              size="lg" 
+              className="w-full h-20 text-xl gap-4"
+              onClick={() => startGame('human')}
+            >
+              <Users size={32} weight="duotone" />
+              2 Player Mode
+            </Button>
+            
+            <Button 
+              size="lg" 
+              variant="secondary"
+              className="w-full h-20 text-xl gap-4"
+              onClick={() => startGame('ai')}
+            >
+              <Robot size={32} weight="duotone" />
+              Play vs AI
+            </Button>
+          </div>
+          
+          <p className="text-center text-muted-foreground text-sm mt-8">
+            Play cards to build piles. Court cards and Major Arcana have special effects.
+          </p>
+        </motion.div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-background p-4 md:p-6">
       <div className="mx-auto max-w-6xl">
@@ -969,6 +1282,13 @@ export function TarotGame() {
             <span>{gameState.deck.length}</span>
           </div>
           
+          {gameMode === 'ai' && isAIThinking && (
+            <div className="rounded-full px-3 py-1 bg-primary/20 text-primary text-sm flex items-center gap-2">
+              <Robot size={16} className="animate-pulse" />
+              AI is thinking...
+            </div>
+          )}
+          
           {gameState.hermitTurnsRemaining > 0 && (
             <div className="rounded-full px-3 py-1 bg-destructive/20 text-destructive text-sm">
               Major Arcana blocked ({gameState.hermitTurnsRemaining})
@@ -981,10 +1301,15 @@ export function TarotGame() {
           )}>
             {message}
           </div>
-          <Button variant="outline" size="sm" onClick={handleNewGame}>
-            <ArrowClockwise className="mr-1" />
-            New Game
-          </Button>
+          <div className="flex gap-2">
+            <Button variant="outline" size="sm" onClick={handleNewGame}>
+              <ArrowClockwise className="mr-1" />
+              New Game
+            </Button>
+            <Button variant="ghost" size="sm" onClick={handleBackToMenu}>
+              Menu
+            </Button>
+          </div>
         </div>
         
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
@@ -1082,7 +1407,7 @@ export function TarotGame() {
         )}
         
         <AnimatePresence mode="wait">
-          {gameState.phase !== 'gameOver' && (
+          {gameState.phase !== 'gameOver' && (!isAITurn || gameState.phase === 'opening') && (
             <motion.div
               key={gameState.currentPlayer}
               initial={{ opacity: 0, y: 20 }}
@@ -1092,7 +1417,7 @@ export function TarotGame() {
             >
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display text-xl text-foreground">
-                  Player {gameState.currentPlayer}'s Hand
+                  {gameMode === 'ai' && gameState.currentPlayer === 2 ? 'AI\'s Turn' : `Player ${gameState.currentPlayer}'s Hand`}
                 </h2>
                 <div className="flex gap-2">
                   {gameState.pendingAction?.type === 'fool_discard' && (
@@ -1193,11 +1518,18 @@ export function TarotGame() {
         
         <div className="mt-6 grid grid-cols-2 gap-4 text-sm text-muted-foreground">
           <div className="rounded-lg border border-border/50 p-3">
-            <h3 className="font-display text-foreground mb-1">Player 1</h3>
+            <h3 className="font-display text-foreground mb-1">Player 1 (You)</h3>
             <p>Cards in hand: {gameState.players[0].hand.length}</p>
           </div>
           <div className="rounded-lg border border-border/50 p-3">
-            <h3 className="font-display text-foreground mb-1">Player 2</h3>
+            <h3 className="font-display text-foreground mb-1 flex items-center gap-2">
+              {gameMode === 'ai' ? (
+                <>
+                  <Robot size={16} />
+                  AI Opponent
+                </>
+              ) : 'Player 2'}
+            </h3>
             <p>Cards in hand: {gameState.players[1].hand.length}</p>
           </div>
         </div>

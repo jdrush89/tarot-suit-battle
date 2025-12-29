@@ -1,4 +1,4 @@
-import { TarotCard as TarotCardType, MinorArcanaCard, getCardDisplayName, isCourtCard, MAJOR_ARCANA_EFFECTS } from '@/lib/tarot';
+import { TarotCard as TarotCardType, MinorArcanaCard, getCardDisplayName, isCourtCard, MAJOR_ARCANA_EFFECTS, COURT_CARD_EFFECTS } from '@/lib/tarot';
 import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import { ArrowsClockwise, Minus, Plus, Shield } from '@phosphor-icons/react';
@@ -82,7 +82,14 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
               {isCourtCard(card) ? courtSymbols[card.rank] : suitSymbols[suit!]}
             </div>
             {isCourtCard(card) && !small && (
-              <div className="text-[10px] text-muted-foreground">{card.rank}</div>
+              <>
+                <div className="text-[10px] text-muted-foreground">{card.rank}</div>
+                {showEffect && (
+                  <div className="text-[8px] text-card-foreground/80 text-center leading-tight mt-0.5">
+                    {COURT_CARD_EFFECTS[card.rank]}
+                  </div>
+                )}
+              </>
             )}
             {hasChangedSuit && !small && (
               <div className="text-[10px] text-accent flex items-center gap-0.5">
@@ -112,7 +119,7 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
             {card.name}
           </div>
           {showEffect && !small && (
-            <div className="text-[8px] text-muted-foreground text-center leading-tight mt-1">
+            <div className="text-[8px] text-card-foreground/80 text-center leading-tight mt-1">
               {MAJOR_ARCANA_EFFECTS[card.number]}
             </div>
           )}

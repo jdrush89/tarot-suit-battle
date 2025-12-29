@@ -119,6 +119,13 @@ export const MAJOR_ARCANA_EFFECTS: Record<number, string> = {
   21: 'Draw from discard pile',
 };
 
+export const COURT_CARD_EFFECTS: Record<string, string> = {
+  Daughter: 'Worth 1 or 10 (your choice)',
+  Son: 'Worth smallest card in pile',
+  Mother: 'Protects pile from Major Arcana',
+  Father: 'Worth largest card in pile',
+};
+
 export function createDeck(): TarotCard[] {
   const deck: TarotCard[] = [];
   
