@@ -98,6 +98,7 @@ export interface GameState {
   persistentMajorArcana: PersistentMajorArcana[];
   gallery: TarotCard[];
   extraDrawsThisTurn: number;
+  extraPlaysUsedThisTurn?: number;
 }
 
 const SUITS: Suit[] = ['Cups', 'Wands', 'Pentacles', 'Swords'];

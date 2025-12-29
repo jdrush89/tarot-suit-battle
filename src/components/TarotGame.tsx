@@ -255,6 +255,7 @@ export function TarotGame() {
     newState.currentPlayer = state.currentPlayer === 1 ? 2 : 1;
     newState.lastPlayedMajor = undefined;
     newState.canCancelWithMagician = false;
+    newState.extraPlaysUsedThisTurn = 0;
     
     if (newState.currentPlayer === 2) {
       newState.lastOpponentPlay = undefined;
@@ -691,6 +692,19 @@ export function TarotGame() {
     }
     
     if (!skipDraw) {
+      const extraPlays = getExtraCardsPerTurn(newState, state.currentPlayer);
+      const alreadyUsedExtraPlays = newState.extraPlaysUsedThisTurn || 0;
+      const remainingExtraPlays = extraPlays - alreadyUsedExtraPlays;
+      
+      if (remainingExtraPlays > 0) {
+        newState.extraPlaysUsedThisTurn = alreadyUsedExtraPlays + 1;
+        newState.pendingAction = { type: 'strength_play', strengthPlaysRemaining: 1 };
+        const bonusSource = getWizardSuitBonuses(newState, state.currentPlayer).swords ? 'Swords bonus' : 'The Sun';
+        setMessage(`${bonusSource}: Play 1 more card (or pass)`);
+        return newState;
+      }
+      
+      newState.extraPlaysUsedThisTurn = 0;
       newState = endTurnWithDraw(newState);
       setMessage(`Player ${newState.currentPlayer}'s turn`);
     }
@@ -1217,7 +1231,7 @@ export function TarotGame() {
   const handlePass = useCallback(() => {
     if (gameState.pendingAction?.type === 'strength_play') {
       setGameState(prev => {
-        let newState: GameState = { ...prev, pendingAction: undefined };
+        let newState: GameState = { ...prev, pendingAction: undefined, extraPlaysUsedThisTurn: 0 };
         newState.gameLog = [...newState.gameLog, { 
           player: prev.currentPlayer, 
           action: 'pass', 
@@ -1225,6 +1239,7 @@ export function TarotGame() {
           timestamp: Date.now() 
         }];
         newState = endTurnWithDraw(newState);
+        newState.extraPlaysUsedThisTurn = 0;
         setMessage(`Player ${newState.currentPlayer}'s turn`);
         return newState;
       });
@@ -1232,7 +1247,7 @@ export function TarotGame() {
     }
     
     setGameState(prev => {
-      let newState = { ...prev };
+      let newState: GameState = { ...prev, extraPlaysUsedThisTurn: 0 };
       newState.gameLog = [...newState.gameLog, { 
         player: prev.currentPlayer, 
         action: 'pass', 
@@ -1240,6 +1255,7 @@ export function TarotGame() {
         timestamp: Date.now() 
       }];
       newState = endTurnWithDraw(newState);
+      newState.extraPlaysUsedThisTurn = 0;
       setMessage(`Player ${newState.currentPlayer}'s turn`);
       return newState;
     });
