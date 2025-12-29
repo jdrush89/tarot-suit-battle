@@ -78,6 +78,7 @@ export interface GameState {
   gameLog: GameLogEntry[];
   lastOpponentPlay?: TarotCard;
   lastOpponentDraw?: TarotCard;
+  lastOpponentDrawWasBlind?: boolean;
   showOpponentAction?: boolean;
 }
 

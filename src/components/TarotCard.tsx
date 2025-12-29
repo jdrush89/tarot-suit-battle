@@ -23,10 +23,10 @@ const suitColors: Record<string, string> = {
 };
 
 const suitBgColors: Record<string, string> = {
-  Cups: 'bg-[oklch(0.55_0.2_250/0.1)]',
-  Wands: 'bg-[oklch(0.6_0.2_30/0.1)]',
-  Pentacles: 'bg-[oklch(0.65_0.18_90/0.1)]',
-  Swords: 'bg-[oklch(0.5_0.1_220/0.1)]',
+  Cups: 'bg-[oklch(0.92_0.05_250)]',
+  Wands: 'bg-[oklch(0.92_0.05_30)]',
+  Pentacles: 'bg-[oklch(0.92_0.05_90)]',
+  Swords: 'bg-[oklch(0.92_0.05_220)]',
 };
 
 const suitSymbols: Record<string, string> = {

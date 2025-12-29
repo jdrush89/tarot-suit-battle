@@ -248,24 +248,28 @@ export function TarotGame() {
     };
     
     const drawSource = wasFaceUp ? 'face-up' : 'deck';
-    const logMessage = `Drew ${getCardDisplayName(card)} from ${drawSource}`;
+    const isAIPlayer = gameMode === 'ai' && state.currentPlayer === 2;
+    const logMessage = isAIPlayer && !wasFaceUp 
+      ? 'Drew from deck (blind)'
+      : `Drew ${getCardDisplayName(card)} from ${drawSource}`;
     newState.gameLog = [...newState.gameLog, { 
       player: state.currentPlayer, 
       action: 'draw', 
       message: logMessage, 
-      card, 
+      card: isAIPlayer && !wasFaceUp ? undefined : card,
       timestamp: Date.now() 
     }];
     
     if (state.currentPlayer === 2) {
       newState.lastOpponentDraw = card;
+      newState.lastOpponentDrawWasBlind = !wasFaceUp;
       newState.showOpponentAction = true;
     }
     
     newState = advanceTurn(newState);
     setMessage(`Player ${newState.currentPlayer}'s turn`);
     return newState;
-  }, [advanceTurn]);
+  }, [advanceTurn, gameMode]);
 
   const handleDrawFromDeck = useCallback(() => {
     setGameState(prev => {
@@ -1430,27 +1434,26 @@ export function TarotGame() {
                 <CardsThree size={18} weight="duotone" />
                 <span className="font-display">Available Cards</span>
               </div>
-              <div className="flex gap-2">
+              <div className="flex gap-3 flex-wrap justify-center">
                 {gameState.faceUpCards.map(card => (
                   <div key={card.id} className="relative">
                     <TarotCard
                       card={card}
-                      small
                       onClick={gameState.pendingAction?.type === 'draw_choice' && (gameMode !== 'ai' || gameState.currentPlayer === 1) ? () => handleDrawFaceUp(card.id) : undefined}
                       disabled={gameState.pendingAction?.type !== 'draw_choice' || (gameMode === 'ai' && gameState.currentPlayer === 2)}
-                      showEffect={card.type === 'major'}
+                      showEffect
                     />
                   </div>
                 ))}
                 {gameState.faceUpCards.length === 0 && (
-                  <div className="h-24 w-16 rounded-lg border border-dashed border-border/50 flex items-center justify-center text-xs text-muted-foreground">
+                  <div className="h-48 w-32 rounded-lg border border-dashed border-border/50 flex items-center justify-center text-sm text-muted-foreground">
                     Empty
                   </div>
                 )}
               </div>
             </div>
             
-            <div className="w-px h-20 bg-border hidden md:block" />
+            <div className="w-px h-36 bg-border hidden md:block" />
             
             <div className="flex flex-col items-center gap-2">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -1469,7 +1472,7 @@ export function TarotGame() {
               )}
             </div>
             
-            <div className="w-px h-20 bg-border hidden md:block" />
+            <div className="w-px h-36 bg-border hidden md:block" />
             
             <div className="flex flex-col items-center gap-2">
               <div className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -1478,14 +1481,14 @@ export function TarotGame() {
               </div>
               <div className="flex gap-1">
                 {gameState.discard.length === 0 ? (
-                  <div className="h-24 w-16 rounded-lg border border-dashed border-border/50 flex items-center justify-center text-xs text-muted-foreground">
+                  <div className="h-48 w-32 rounded-lg border border-dashed border-border/50 flex items-center justify-center text-sm text-muted-foreground">
                     Empty
                   </div>
                 ) : (
-                  <div className="flex -space-x-10">
+                  <div className="flex -space-x-20">
                     {gameState.discard.slice(-3).map((card, i) => (
                       <div key={card.id} style={{ zIndex: i }}>
-                        <TarotCard card={card} small disabled />
+                        <TarotCard card={card} disabled />
                       </div>
                     ))}
                   </div>
@@ -1520,7 +1523,14 @@ export function TarotGame() {
                 {gameState.lastOpponentDraw && (
                   <div className="flex flex-col items-center gap-1">
                     <span className="text-xs text-muted-foreground">Drew</span>
-                    <TarotCard card={gameState.lastOpponentDraw} small disabled />
+                    {gameState.lastOpponentDrawWasBlind ? (
+                      <div className="flex flex-col items-center">
+                        <CardBack small />
+                        <span className="text-[10px] text-muted-foreground mt-1">(blind)</span>
+                      </div>
+                    ) : (
+                      <TarotCard card={gameState.lastOpponentDraw} small disabled />
+                    )}
                   </div>
                 )}
               </div>
@@ -1838,30 +1848,37 @@ export function TarotGame() {
               {gameState.gameLog.length === 0 ? (
                 <p className="text-muted-foreground text-center text-sm">No actions yet</p>
               ) : (
-                [...gameState.gameLog].reverse().map((entry, idx) => (
-                  <div 
-                    key={gameState.gameLog.length - 1 - idx} 
-                    className={cn(
-                      'flex items-center gap-3 p-2 rounded-lg text-sm',
-                      entry.player === 1 ? 'bg-secondary/50' : 'bg-primary/10'
-                    )}
-                  >
-                    <div className={cn(
-                      'flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold',
-                      entry.player === 1 ? 'bg-secondary text-secondary-foreground' : 'bg-primary/20 text-primary'
-                    )}>
-                      {entry.player === 1 ? 'P1' : (gameMode === 'ai' ? 'AI' : 'P2')}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-foreground truncate">{entry.message}</p>
-                    </div>
-                    {entry.card && (
-                      <div className="flex-shrink-0">
-                        <TarotCard card={entry.card} small disabled />
+                [...gameState.gameLog].reverse().map((entry, idx) => {
+                  const isAIBlindDraw = gameMode === 'ai' && entry.player === 2 && entry.action === 'draw' && entry.message.includes('blind');
+                  return (
+                    <div 
+                      key={gameState.gameLog.length - 1 - idx} 
+                      className={cn(
+                        'flex items-center gap-3 p-2 rounded-lg text-sm',
+                        entry.player === 1 ? 'bg-secondary/50' : 'bg-primary/10'
+                      )}
+                    >
+                      <div className={cn(
+                        'flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold',
+                        entry.player === 1 ? 'bg-secondary text-secondary-foreground' : 'bg-primary/20 text-primary'
+                      )}>
+                        {entry.player === 1 ? 'P1' : (gameMode === 'ai' ? 'AI' : 'P2')}
                       </div>
-                    )}
-                  </div>
-                ))
+                      <div className="flex-1 min-w-0">
+                        <p className="text-foreground truncate">{entry.message}</p>
+                      </div>
+                      {isAIBlindDraw ? (
+                        <div className="flex-shrink-0">
+                          <CardBack small />
+                        </div>
+                      ) : entry.card && (
+                        <div className="flex-shrink-0">
+                          <TarotCard card={entry.card} small disabled />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })
               )}
             </div>
             <div className="flex justify-center">
