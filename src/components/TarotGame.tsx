@@ -1570,6 +1570,15 @@ export function TarotGame() {
               c.id === cardInfo.card.id ? { ...c, increasedValue: (c.increasedValue || 0) + 1 } : c
             ),
           };
+          
+          newState.gameLog = [...newState.gameLog, { 
+            player: prev.currentPlayer, 
+            action: 'effect', 
+            message: `8 effect: Increased ${getCardDisplayName(cardInfo.card)} by 1`,
+            card: cardInfo.card,
+            timestamp: Date.now() 
+          }];
+          
           setMessage(`Increased ${getCardDisplayName(cardInfo.card)} by 1`);
           
           const winResult = checkWinCondition(newState);
@@ -1757,6 +1766,8 @@ export function TarotGame() {
         return prev;
       }
       
+      const hasFiveCard = selectedCards.some(c => c.rank === '5');
+      
       let newState: GameState = { ...prev, pendingAction: undefined };
       newState.players = [...newState.players] as [typeof newState.players[0], typeof newState.players[1]];
       newState.players[playerIdx] = {
@@ -1779,6 +1790,23 @@ export function TarotGame() {
       const strengthRemaining = prev.pendingAction.strengthPlaysRemaining;
       
       newState = handleMajorArcana(majorCard, newState);
+      
+      if (hasFiveCard && !newState.pendingAction && newState.phase !== 'gameOver') {
+        const hasPlayableMinor = newState.players[playerIdx].hand.some(c => 
+          isMinorArcana(c) && !isSuitBlocked(newState, getEffectiveSuit(c))
+        );
+        if (hasPlayableMinor) {
+          newState.pendingAction = { type: 'five_effect_play' };
+          newState.gameLog = [...newState.gameLog, { 
+            player: prev.currentPlayer, 
+            action: 'effect', 
+            message: '5 effect: You may play a minor arcana card',
+            timestamp: Date.now() 
+          }];
+          setMessage('5 effect: Play a minor arcana card (or skip)');
+          return newState;
+        }
+      }
       
       if (strengthRemaining && strengthRemaining > 1 && !newState.pendingAction) {
         newState.pendingAction = { type: 'strength_play', strengthPlaysRemaining: strengthRemaining - 1 };
@@ -1940,6 +1968,94 @@ export function TarotGame() {
           handleCardInPlaySelection(selection);
         } else {
           setGameState(prev => ({ ...prev, pendingAction: undefined }));
+        }
+        setIsAIThinking(false);
+        return;
+      }
+
+      if (gameState.pendingAction?.type === 'minor_6_increase') {
+        const aiHand = gameState.players[1].hand;
+        const minorCards = aiHand.filter(isMinorArcana) as MinorArcanaCard[];
+        if (minorCards.length > 0) {
+          const bestCard = minorCards.sort((a, b) => b.value - a.value)[0];
+          handleMinor6Increase(bestCard);
+        } else {
+          setGameState(prev => {
+            let newState: GameState = { ...prev, pendingAction: undefined };
+            newState = endTurnWithDraw(newState);
+            return newState;
+          });
+        }
+        setIsAIThinking(false);
+        return;
+      }
+
+      if (gameState.pendingAction?.type === 'minor_8_increase') {
+        const cardsInPlay = getAllCardsInPlay(gameState);
+        const myOtherSuitCards = cardsInPlay.filter(c => c.player === 2);
+        if (myOtherSuitCards.length > 0) {
+          const bestCard = myOtherSuitCards.sort((a, b) => b.card.value - a.card.value)[0];
+          handleCardInPlaySelection(bestCard);
+        } else {
+          setGameState(prev => {
+            let newState: GameState = { ...prev, pendingAction: undefined };
+            newState = endTurnWithDraw(newState);
+            return newState;
+          });
+        }
+        setIsAIThinking(false);
+        return;
+      }
+
+      if (gameState.pendingAction?.type === 'minor_3_move') {
+        const cardsInPlay = getAllCardsInPlay(gameState);
+        const myCards = cardsInPlay.filter(c => c.player === 2);
+        
+        if (gameState.pendingAction.cardToModify) {
+          const currentSuit = getEffectiveSuit(gameState.pendingAction.cardToModify);
+          const otherSuits = ALL_SUITS.filter(s => s !== currentSuit);
+          if (otherSuits.length > 0) {
+            handleSuitSelection(otherSuits[0]);
+          }
+        } else if (myCards.length > 0) {
+          handleCardInPlaySelection(myCards[0]);
+        } else {
+          setGameState(prev => {
+            let newState: GameState = { ...prev, pendingAction: undefined };
+            newState = endTurnWithDraw(newState);
+            return newState;
+          });
+        }
+        setIsAIThinking(false);
+        return;
+      }
+
+      if (gameState.pendingAction?.type === 'five_effect_play') {
+        const aiHand = gameState.players[1].hand;
+        const playableMinorCards = aiHand.filter(c => 
+          isMinorArcana(c) && !isSuitBlocked(gameState, getEffectiveSuit(c as MinorArcanaCard))
+        ) as MinorArcanaCard[];
+        
+        if (playableMinorCards.length > 0) {
+          const cardToPlay = playableMinorCards[0];
+          setGameState(prev => {
+            let newState = playMinorCard(cardToPlay, { ...prev, pendingAction: undefined }, true);
+            newState.gameLog = [...newState.gameLog, { 
+              player: prev.currentPlayer, 
+              action: 'effect', 
+              message: `5 effect: Played ${getCardDisplayName(cardToPlay)}`,
+              card: cardToPlay,
+              timestamp: Date.now() 
+            }];
+            newState = endTurnWithDraw(newState);
+            return newState;
+          });
+        } else {
+          setGameState(prev => {
+            let newState: GameState = { ...prev, pendingAction: undefined };
+            newState = endTurnWithDraw(newState);
+            return newState;
+          });
         }
         setIsAIThinking(false);
         return;
@@ -2700,6 +2816,54 @@ export function TarotGame() {
                   key={card.id} 
                   card={card} 
                   onClick={() => handleMinor6Increase(card)}
+                  showEffect
+                  ruleSet={gameState.ruleSet}
+                />
+              ))}
+            </div>
+            <div className="flex justify-center mt-3">
+              <Button variant="outline" size="sm" onClick={() => setGameState(prev => {
+                let newState: GameState = { ...prev, pendingAction: undefined };
+                newState = endTurnWithDraw(newState);
+                return newState;
+              })}>
+                <X className="mr-1" /> Skip
+              </Button>
+            </div>
+          </motion.div>
+        )}
+
+        {gameState.pendingAction?.type === 'five_effect_play' && (gameMode !== 'ai' || gameState.currentPlayer === 1) && (
+          <motion.div 
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="mb-6 p-4 rounded-xl border-2 border-accent bg-gradient-to-br from-secondary to-accent/10"
+          >
+            <h3 className="font-display text-lg mb-3 text-center text-foreground">
+              5 Effect: Play a minor arcana card
+            </h3>
+            <p className="text-sm text-muted-foreground text-center mb-3">
+              A 5 was discarded - you may play one minor arcana card now
+            </p>
+            <div className="flex flex-wrap gap-3 justify-center">
+              {currentPlayer.hand.filter(c => isMinorArcana(c) && !isSuitBlocked(gameState, getEffectiveSuit(c))).map(card => (
+                <TarotCard 
+                  key={card.id} 
+                  card={card} 
+                  onClick={() => {
+                    setGameState(prev => {
+                      let newState = playMinorCard(card as MinorArcanaCard, { ...prev, pendingAction: undefined }, true);
+                      newState.gameLog = [...newState.gameLog, { 
+                        player: prev.currentPlayer, 
+                        action: 'effect', 
+                        message: `5 effect: Played ${getCardDisplayName(card)}`,
+                        card,
+                        timestamp: Date.now() 
+                      }];
+                      newState = endTurnWithDraw(newState);
+                      return newState;
+                    });
+                  }}
                   showEffect
                   ruleSet={gameState.ruleSet}
                 />

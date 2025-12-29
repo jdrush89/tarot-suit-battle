@@ -54,7 +54,7 @@ export interface PendingAction {
         'tower_double' | 'star_suit' | 'judgment_suit' | 'select_cards_discard' | 'draw_choice' | 'world_pick' | 'wizard_major_cost' |
         'minor_3_move' | 'minor_6_increase' | 'minor_8_increase' | 'lovers_take' | 'chariot_transform' | 
         'emperor_take' | 'devil_double' | 'tower_play_major' | 'star_any_pile' | 'judgment_clear' |
-        'death_discard_major' | 'temperance_swap';
+        'death_discard_major' | 'temperance_swap' | 'five_effect_play';
   card?: TarotCard;
   strengthPlaysRemaining?: number;
   cardToModify?: MinorArcanaCard;
