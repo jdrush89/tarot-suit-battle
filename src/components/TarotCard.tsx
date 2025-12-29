@@ -2,6 +2,7 @@ import { TarotCard as TarotCardType, MinorArcanaCard, getCardDisplayName, isCour
 import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import { ArrowsClockwise, Minus, Plus, Shield } from '@phosphor-icons/react';
+import { MAJOR_ARCANA_ICONS } from './MajorArcanaIcons';
 
 interface TarotCardProps {
   card: TarotCardType;
@@ -115,11 +116,17 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
           <div className={cn('font-bold text-accent', small ? 'text-xs' : 'text-base')}>
             {card.number}
           </div>
-          <div className={cn('text-center font-display leading-tight text-card-foreground', small ? 'text-[8px]' : 'text-sm')}>
-            {card.name}
+          <div className="flex flex-col items-center">
+            {(() => {
+              const IconComponent = MAJOR_ARCANA_ICONS[card.number];
+              return IconComponent ? <IconComponent size={small ? 24 : 48} /> : null;
+            })()}
+            <div className={cn('text-center font-display leading-tight text-card-foreground mt-1', small ? 'text-[8px]' : 'text-xs')}>
+              {card.name}
+            </div>
           </div>
           {showEffect && !small && (
-            <div className="text-[10px] text-card-foreground text-center leading-tight mt-1 px-1">
+            <div className="text-[9px] text-card-foreground text-center leading-tight px-1">
               {MAJOR_ARCANA_EFFECTS[card.number]}
             </div>
           )}
