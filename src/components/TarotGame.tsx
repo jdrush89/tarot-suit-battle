@@ -1673,7 +1673,7 @@ export function TarotGame() {
         )}
         
         <AnimatePresence mode="wait">
-          {gameState.phase !== 'gameOver' && (!isAITurn || gameState.phase === 'opening') && (
+          {gameState.phase !== 'gameOver' && !isAITurn && (
             <motion.div
               key={gameState.currentPlayer}
               initial={{ opacity: 0, y: 20 }}
@@ -1683,7 +1683,7 @@ export function TarotGame() {
             >
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display text-xl text-foreground">
-                  {gameMode === 'ai' && gameState.currentPlayer === 2 ? 'AI\'s Turn' : `Player ${gameState.currentPlayer}'s Hand`}
+                  Player {gameState.currentPlayer}'s Hand
                 </h2>
                 <div className="flex gap-2">
                   {gameState.pendingAction?.type === 'fool_discard' && (
