@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils';
 import { motion } from 'framer-motion';
 import { ArrowsClockwise, Minus, Plus, Shield } from '@phosphor-icons/react';
 import { MAJOR_ARCANA_ICONS } from './MajorArcanaIcons';
+import { COURT_CARD_ICONS } from './CourtCardIcons';
 
 interface TarotCardProps {
   card: TarotCardType;
@@ -35,11 +36,11 @@ const suitSymbols: Record<string, string> = {
   Swords: '⚔️',
 };
 
-const courtSymbols: Record<string, string> = {
-  Daughter: '👸',
-  Son: '🤴',
-  Mother: '👑',
-  Father: '🤴',
+const suitColorValues: Record<string, string> = {
+  Cups: 'oklch(0.55 0.2 250)',
+  Wands: 'oklch(0.6 0.2 30)',
+  Pentacles: 'oklch(0.65 0.18 90)',
+  Swords: 'oklch(0.5 0.1 220)',
 };
 
 function getMinorCardDisplay(card: MinorArcanaCard): string {
@@ -79,9 +80,16 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
           </div>
           
           <div className="flex flex-col items-center">
-            <div className={cn(small ? 'text-xl' : 'text-3xl')}>
-              {isCourtCard(card) ? courtSymbols[card.rank] : suitSymbols[suit!]}
-            </div>
+            {isCourtCard(card) ? (
+              (() => {
+                const CourtIcon = COURT_CARD_ICONS[card.rank];
+                return CourtIcon ? <CourtIcon size={small ? 24 : 48} suitColor={suitColorValues[suit!]} /> : null;
+              })()
+            ) : (
+              <div className={cn(small ? 'text-xl' : 'text-3xl')}>
+                {suitSymbols[suit!]}
+              </div>
+            )}
             {isCourtCard(card) && !small && (
               <>
                 <div className="text-xs text-muted-foreground">{card.rank}</div>
