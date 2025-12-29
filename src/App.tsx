@@ -1,5 +1,7 @@
+import { TarotGame } from '@/components/TarotGame';
+
 function App() {
-    return <div></div>
+  return <TarotGame />;
 }
 
-export default App
+export default App;
