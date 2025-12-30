@@ -354,6 +354,27 @@ export function TarotGame() {
     return promptDrawChoice(state);
   }, [promptDrawChoice]);
 
+  const checkExtraPlaysOrDraw = useCallback((state: GameState): GameState => {
+    const extraPlays = getExtraCardsPerTurn(state, state.currentPlayer);
+    const alreadyUsedExtraPlays = state.extraPlaysUsedThisTurn ?? 0;
+    const remainingExtraPlays = extraPlays - alreadyUsedExtraPlays;
+
+    if (remainingExtraPlays > 0) {
+      const bonusSource = getWizardSuitBonuses(state, state.currentPlayer).swords ? 'Swords bonus' : 'The Sun';
+      setMessage(`${bonusSource}: Play 1 more card (or pass)`);
+      return {
+        ...state,
+        extraPlaysUsedThisTurn: alreadyUsedExtraPlays + 1,
+        pendingAction: { type: 'strength_play', strengthPlaysRemaining: 1 },
+      };
+    }
+
+    let newState: GameState = { ...state, extraPlaysUsedThisTurn: 0 };
+    newState = endTurnWithDraw(newState);
+    setMessage(`Player ${newState.currentPlayer}'s turn`);
+    return newState;
+  }, [endTurnWithDraw]);
+
   const handleOpeningCardSelect = useCallback((card: TarotCardType) => {
     if (card.type !== 'minor') return;
     
@@ -716,25 +737,11 @@ export function TarotGame() {
     }
     
     if (!skipDraw) {
-      const extraPlays = getExtraCardsPerTurn(newState, state.currentPlayer);
-      const alreadyUsedExtraPlays = newState.extraPlaysUsedThisTurn || 0;
-      const remainingExtraPlays = extraPlays - alreadyUsedExtraPlays;
-      
-      if (remainingExtraPlays > 0) {
-        newState.extraPlaysUsedThisTurn = alreadyUsedExtraPlays + 1;
-        newState.pendingAction = { type: 'strength_play', strengthPlaysRemaining: 1 };
-        const bonusSource = getWizardSuitBonuses(newState, state.currentPlayer).swords ? 'Swords bonus' : 'The Sun';
-        setMessage(`${bonusSource}: Play 1 more card (or pass)`);
-        return newState;
-      }
-      
-      newState.extraPlaysUsedThisTurn = 0;
-      newState = endTurnWithDraw(newState);
-      setMessage(`Player ${newState.currentPlayer}'s turn`);
+      return checkExtraPlaysOrDraw(newState);
     }
     
     return newState;
-  }, [endTurnWithDraw]);
+  }, [endTurnWithDraw, checkExtraPlaysOrDraw]);
 
   const handleMajorArcana = useCallback((card: MajorArcanaCard, state: GameState): GameState => {
     if (areMajorArcanaBlocked(state)) {
@@ -1394,11 +1401,9 @@ export function TarotGame() {
         return newState;
       }
       
-      newState = endTurnWithDraw(newState);
-      setMessage(`Player ${newState.currentPlayer}'s turn`);
-      return newState;
+      return checkExtraPlaysOrDraw(newState);
     });
-  }, [endTurnWithDraw]);
+  }, [checkExtraPlaysOrDraw]);
 
   const handleSuitSelection = useCallback((suit: Suit) => {
     setGameState(prev => {
@@ -1490,7 +1495,8 @@ export function TarotGame() {
             setMessage(newState.winningMessage);
             return newState;
           }
-          break;
+          
+          return checkExtraPlaysOrDraw(newState);
         }
         
         default:
@@ -1501,7 +1507,7 @@ export function TarotGame() {
       setMessage(`Player ${newState.currentPlayer}'s turn`);
       return newState;
     });
-  }, [endTurnWithDraw]);
+  }, [endTurnWithDraw, checkExtraPlaysOrDraw]);
 
   const handleCardInPlaySelection = useCallback((cardInfo: { card: MinorArcanaCard; suit: Suit; player: 1 | 2 }) => {
     setGameState(prev => {
@@ -1745,16 +1751,14 @@ export function TarotGame() {
             return newState;
           }
           
-          newState = endTurnWithDraw(newState);
-          setMessage(`Player ${newState.currentPlayer}'s turn`);
-          return newState;
+          return checkExtraPlaysOrDraw(newState);
         }
         
         default:
           return prev;
       }
     });
-  }, [endTurnWithDraw]);
+  }, [endTurnWithDraw, checkExtraPlaysOrDraw]);
 
   const handleWandsSubtract = useCallback((cardInfo: { card: MinorArcanaCard; suit: Suit; player: 1 | 2 }) => {
     setGameState(prev => {
@@ -1903,11 +1907,9 @@ export function TarotGame() {
         timestamp: Date.now() 
       }];
       
-      newState = endTurnWithDraw(newState);
-      setMessage(`Player ${newState.currentPlayer}'s turn`);
-      return newState;
+      return checkExtraPlaysOrDraw(newState);
     });
-  }, [endTurnWithDraw]);
+  }, [checkExtraPlaysOrDraw]);
 
   const handleDeathDiscardMajor = useCallback((card: MajorArcanaCard | MinorArcanaCard, cardType: 'minor' | 'major', suit?: Suit, player?: 1 | 2) => {
     setGameState(prev => {
@@ -2192,8 +2194,7 @@ export function TarotGame() {
         } else {
           setGameState(prev => {
             let newState: GameState = { ...prev, pendingAction: undefined };
-            newState = endTurnWithDraw(newState);
-            return newState;
+            return checkExtraPlaysOrDraw(newState);
           });
         }
         setIsAIThinking(false);
@@ -2209,8 +2210,7 @@ export function TarotGame() {
         } else {
           setGameState(prev => {
             let newState: GameState = { ...prev, pendingAction: undefined };
-            newState = endTurnWithDraw(newState);
-            return newState;
+            return checkExtraPlaysOrDraw(newState);
           });
         }
         setIsAIThinking(false);
@@ -2232,8 +2232,7 @@ export function TarotGame() {
         } else {
           setGameState(prev => {
             let newState: GameState = { ...prev, pendingAction: undefined };
-            newState = endTurnWithDraw(newState);
-            return newState;
+            return checkExtraPlaysOrDraw(newState);
           });
         }
         setIsAIThinking(false);
@@ -2407,7 +2406,7 @@ export function TarotGame() {
     };
 
     runAITurn();
-  }, [isAITurn, isAIThinking, gameState, handleOpeningCardSelect, handleSkipOpening, handleDaughterChoice, handleSuitSelection, handleCardInPlaySelection, handlePlayCard, handlePass, handleStarSuitChange, handleWorldPick, handleWizardCostConfirm, endTurnWithDraw, handleDrawFromDeck, handleDrawFaceUp]);
+  }, [isAITurn, isAIThinking, gameState, handleOpeningCardSelect, handleSkipOpening, handleDaughterChoice, handleSuitSelection, handleCardInPlaySelection, handlePlayCard, handlePass, handleStarSuitChange, handleWorldPick, handleWizardCostConfirm, endTurnWithDraw, handleDrawFromDeck, handleDrawFaceUp, checkExtraPlaysOrDraw, playMinorCard, handleMinor6Increase, handleWandsSubtract]);
 
   useEffect(() => {
     if (gameMode !== 'ai' || !gameState.canCancelWithMagician || gameState.currentPlayer !== 1) return;
@@ -3170,8 +3169,7 @@ export function TarotGame() {
             <div className="flex justify-center mt-3">
               <Button variant="outline" size="sm" onClick={() => setGameState(prev => {
                 let newState: GameState = { ...prev, pendingAction: undefined };
-                newState = endTurnWithDraw(newState);
-                return newState;
+                return checkExtraPlaysOrDraw(newState);
               })}>
                 <X className="mr-1" /> Skip
               </Button>
