@@ -242,7 +242,7 @@ export function TarotGame() {
     }
     
     const wandsPlayer = getWandsSubtractPlayer(newState);
-    if (wandsPlayer !== null) {
+    if (wandsPlayer !== null && wandsPlayer === state.currentPlayer) {
       const cardsInPlay = getAllCardsInPlay(newState);
       if (cardsInPlay.length > 0) {
         newState.pendingAction = { type: 'wands_subtract', wandsSubtractPlayer: wandsPlayer };
