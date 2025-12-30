@@ -2185,6 +2185,30 @@ export function TarotGame() {
         return;
       }
 
+      if (gameState.pendingAction?.type === 'death_discard_major') {
+        const cardsInPlayNow = getAllCardsInPlay(gameState);
+        const opponentMinorCards = cardsInPlayNow.filter(c => 
+          c.player === 1 && !isPileProtected(gameState, c.suit, 1)
+        );
+        const opponentPersistentMajors = gameState.persistentMajorArcana.filter(p => p.player === 1);
+        
+        if (opponentPersistentMajors.length > 0) {
+          handleDeathDiscardMajor(opponentPersistentMajors[0].card, 'major');
+        } else if (opponentMinorCards.length > 0) {
+          const bestCard = opponentMinorCards.sort((a, b) => b.card.value - a.card.value)[0];
+          handleDeathDiscardMajor(bestCard.card, 'minor', bestCard.suit, bestCard.player);
+        } else if (cardsInPlayNow.length > 0) {
+          const anyCard = cardsInPlayNow[0];
+          handleDeathDiscardMajor(anyCard.card, 'minor', anyCard.suit, anyCard.player);
+        } else if (gameState.persistentMajorArcana.length > 0) {
+          handleDeathDiscardMajor(gameState.persistentMajorArcana[0].card, 'major');
+        } else {
+          setGameState(prev => ({ ...prev, pendingAction: undefined }));
+        }
+        setIsAIThinking(false);
+        return;
+      }
+
       if (gameState.pendingAction?.type === 'minor_6_increase') {
         const aiHand = gameState.players[1].hand;
         const minorCards = aiHand.filter(isMinorArcana) as MinorArcanaCard[];
@@ -2406,7 +2430,7 @@ export function TarotGame() {
     };
 
     runAITurn();
-  }, [isAITurn, isAIThinking, gameState, handleOpeningCardSelect, handleSkipOpening, handleDaughterChoice, handleSuitSelection, handleCardInPlaySelection, handlePlayCard, handlePass, handleStarSuitChange, handleWorldPick, handleWizardCostConfirm, endTurnWithDraw, handleDrawFromDeck, handleDrawFaceUp, checkExtraPlaysOrDraw, playMinorCard, handleMinor6Increase, handleWandsSubtract]);
+  }, [isAITurn, isAIThinking, gameState, handleOpeningCardSelect, handleSkipOpening, handleDaughterChoice, handleSuitSelection, handleCardInPlaySelection, handlePlayCard, handlePass, handleStarSuitChange, handleWorldPick, handleWizardCostConfirm, endTurnWithDraw, handleDrawFromDeck, handleDrawFaceUp, checkExtraPlaysOrDraw, playMinorCard, handleMinor6Increase, handleWandsSubtract, handleDeathDiscardMajor]);
 
   useEffect(() => {
     if (gameMode !== 'ai' || !gameState.canCancelWithMagician || gameState.currentPlayer !== 1) return;
@@ -2518,7 +2542,7 @@ export function TarotGame() {
 
   const cardsInPlay = getAllCardsInPlay(gameState);
   const showCardInPlaySelection = gameState.pendingAction && 
-    ['hierophant_halve', 'death_discard', 'tower_double', 'temperance_take', 'emperor_take', 'devil_double', 'minor_3_move', 'minor_8_increase'].includes(gameState.pendingAction.type) &&
+    ['hierophant_halve', 'death_discard', 'death_discard_major', 'tower_double', 'temperance_take', 'emperor_take', 'devil_double', 'minor_3_move', 'minor_8_increase'].includes(gameState.pendingAction.type) &&
     (gameMode !== 'ai' || gameState.currentPlayer === 1);
 
   if (gameMode === 'select') {
@@ -2904,8 +2928,25 @@ export function TarotGame() {
 
         {showCardInPlaySelection && (
           <div className="mb-6 p-4 rounded-xl border border-accent bg-accent/10">
-            <h3 className="font-display text-lg mb-3 text-center">Select a card in play:</h3>
+            <h3 className="font-display text-lg mb-3 text-center">
+              {gameState.pendingAction?.type === 'death_discard_major' 
+                ? 'Death: Select a card in play to discard (including Major Arcana):'
+                : 'Select a card in play:'}
+            </h3>
             <div className="flex flex-wrap gap-2 justify-center">
+              {gameState.pendingAction?.type === 'death_discard_major' && gameState.persistentMajorArcana.map(({ card, player }) => (
+                <div key={card.id} className="relative">
+                  <TarotCard
+                    card={card}
+                    small
+                    onClick={() => handleDeathDiscardMajor(card, 'major')}
+                    ruleSet={gameState.ruleSet}
+                  />
+                  <div className="text-[10px] text-center text-muted-foreground mt-1">
+                    P{player} (Major)
+                  </div>
+                </div>
+              ))}
               {cardsInPlay.map(({ card, suit, player }) => {
                 const isOpponent = player !== gameState.currentPlayer;
                 const isProtected = isPileProtected(gameState, suit, player) && isOpponent;
@@ -2913,13 +2954,16 @@ export function TarotGame() {
                   (isOpponent && getSuitsWhereOpponentLeads(gameState, gameState.currentPlayer).includes(suit));
                 const isMinor3SelectingCard = gameState.pendingAction?.type === 'minor_3_move' && !gameState.pendingAction.cardToModify;
                 const isMinor3OpponentCard = isMinor3SelectingCard && isOpponent;
+                const isDeathMajor = gameState.pendingAction?.type === 'death_discard_major';
+                const isDeathProtected = isDeathMajor && isProtected;
                 
                 return (
                   <div 
                     key={card.id}
                     className={cn(
                       'relative',
-                      isProtected && 'opacity-50',
+                      isProtected && !isDeathMajor && 'opacity-50',
+                      isDeathProtected && 'opacity-50',
                       !isTemperanceValid && 'opacity-50',
                       isMinor3OpponentCard && 'opacity-40 grayscale'
                     )}
@@ -2927,8 +2971,14 @@ export function TarotGame() {
                     <TarotCard
                       card={card}
                       small
-                      onClick={() => handleCardInPlaySelection({ card, suit, player })}
-                      disabled={isProtected || !isTemperanceValid || isMinor3OpponentCard}
+                      onClick={() => {
+                        if (isDeathMajor) {
+                          handleDeathDiscardMajor(card, 'minor', suit, player);
+                        } else {
+                          handleCardInPlaySelection({ card, suit, player });
+                        }
+                      }}
+                      disabled={(!isDeathMajor && (isProtected || !isTemperanceValid || isMinor3OpponentCard)) || isDeathProtected}
                       ruleSet={gameState.ruleSet}
                     />
                     <div className="text-[10px] text-center text-muted-foreground mt-1">
