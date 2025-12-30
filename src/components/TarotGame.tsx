@@ -2912,6 +2912,8 @@ export function TarotGame() {
                 const isProtected = isPileProtected(gameState, suit, player) && isOpponent;
                 const isTemperanceValid = gameState.pendingAction?.type !== 'temperance_take' || 
                   (isOpponent && getSuitsWhereOpponentLeads(gameState, gameState.currentPlayer).includes(suit));
+                const isMinor3SelectingCard = gameState.pendingAction?.type === 'minor_3_move' && !gameState.pendingAction.cardToModify;
+                const isMinor3OpponentCard = isMinor3SelectingCard && isOpponent;
                 
                 return (
                   <div 
@@ -2919,14 +2921,15 @@ export function TarotGame() {
                     className={cn(
                       'relative',
                       isProtected && 'opacity-50',
-                      !isTemperanceValid && 'opacity-50'
+                      !isTemperanceValid && 'opacity-50',
+                      isMinor3OpponentCard && 'opacity-40 grayscale'
                     )}
                   >
                     <TarotCard
                       card={card}
                       small
                       onClick={() => handleCardInPlaySelection({ card, suit, player })}
-                      disabled={isProtected || !isTemperanceValid}
+                      disabled={isProtected || !isTemperanceValid || isMinor3OpponentCard}
                       ruleSet={gameState.ruleSet}
                     />
                     <div className="text-[10px] text-center text-muted-foreground mt-1">
