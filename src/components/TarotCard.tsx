@@ -114,6 +114,7 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
             {card.doubled && <Plus size={small ? 8 : 12} className="text-accent" />}
             {isInNonMatchingPile && <span className="text-[8px] text-muted-foreground ml-0.5">½</span>}
             {card.increasedValue && <span className="text-[8px] text-accent ml-0.5">+{card.increasedValue}</span>}
+            {card.wandsReduction && <span className={cn("text-destructive ml-0.5", small ? "text-[8px]" : "text-[10px]")}>-{card.wandsReduction}</span>}
           </div>
           
           <div className="flex flex-col items-center">
@@ -225,6 +226,10 @@ export function TarotCard({ card, onClick, disabled, selected, small, showEffect
               <div className={cn("font-bold text-xl mb-2 text-card-foreground flex items-center gap-1")}>
                 {getMinorCardDisplay(card as MinorArcanaCard)}
                 {suitSymbols[suit!]}
+                {(card as MinorArcanaCard).halved && <Minus size={14} className="text-destructive" />}
+                {(card as MinorArcanaCard).doubled && <Plus size={14} className="text-accent" />}
+                {(card as MinorArcanaCard).increasedValue && <span className="text-sm text-accent">+{(card as MinorArcanaCard).increasedValue}</span>}
+                {(card as MinorArcanaCard).wandsReduction && <span className="text-sm text-destructive">-{(card as MinorArcanaCard).wandsReduction}</span>}
               </div>
               <div className="flex flex-col items-center">
                 {isCourtCard(card as MinorArcanaCard) ? (
