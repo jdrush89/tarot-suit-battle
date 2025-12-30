@@ -42,7 +42,7 @@ import {
   getWizardCostValue,
   canPlayMajorFree,
   getWizardSuitBonuses,
-  getWandsTargetModifier,
+  getWandsSubtractPlayer,
 } from '@/lib/tarot';
 import { cn } from '@/lib/utils';
 import { ArrowClockwise, Play, HandPalm, Eye, X, Check, Lightning, Robot, Users, ListBullets, CardsThree, Stack, Sparkle, GraduationCap, Star } from '@phosphor-icons/react';
@@ -241,15 +241,14 @@ export function TarotGame() {
       newState.hermitTurnsRemaining = newState.hermitTurnsRemaining - 1;
     }
     
-    const wandsModifier = getWandsTargetModifier(newState, state.currentPlayer);
-    if (wandsModifier > 0) {
-      newState.targetToWin = Math.max(1, newState.targetToWin - wandsModifier);
-      newState.gameLog = [...newState.gameLog, { 
-        player: state.currentPlayer, 
-        action: 'effect', 
-        message: `Wands bonus: Target reduced to ${newState.targetToWin}`, 
-        timestamp: Date.now() 
-      }];
+    const wandsPlayer = getWandsSubtractPlayer(newState);
+    if (wandsPlayer !== null) {
+      const cardsInPlay = getAllCardsInPlay(newState);
+      if (cardsInPlay.length > 0) {
+        newState.pendingAction = { type: 'wands_subtract', wandsSubtractPlayer: wandsPlayer };
+        setMessage(`Wands bonus: Player ${wandsPlayer} picks a card to subtract 1 from`);
+        return newState;
+      }
     }
     
     newState.currentPlayer = state.currentPlayer === 1 ? 2 : 1;
@@ -1651,6 +1650,60 @@ export function TarotGame() {
     });
   }, [endTurnWithDraw]);
 
+  const handleWandsSubtract = useCallback((cardInfo: { card: MinorArcanaCard; suit: Suit; player: 1 | 2 }) => {
+    setGameState(prev => {
+      if (prev.pendingAction?.type !== 'wands_subtract') return prev;
+      
+      const playerKey = cardInfo.player === 1 ? 'player1' : 'player2';
+      
+      let newState: GameState = { ...prev, pendingAction: undefined };
+      newState.piles = { ...newState.piles };
+      
+      const currentValue = cardInfo.card.wandsReduction || 0;
+      
+      newState.piles[cardInfo.suit] = {
+        ...newState.piles[cardInfo.suit],
+        [playerKey]: newState.piles[cardInfo.suit][playerKey].map(c =>
+          c.id === cardInfo.card.id ? { ...c, wandsReduction: currentValue + 1 } : c
+        ),
+      };
+      
+      const wandsPlayer = prev.pendingAction.wandsSubtractPlayer;
+      
+      newState.gameLog = [...newState.gameLog, { 
+        player: wandsPlayer || prev.currentPlayer, 
+        action: 'effect', 
+        message: `Wands bonus: Reduced ${getCardDisplayName(cardInfo.card)} by 1`,
+        card: cardInfo.card,
+        timestamp: Date.now() 
+      }];
+      
+      setMessage(`Reduced ${getCardDisplayName(cardInfo.card)} by 1`);
+      
+      const winResult = checkWinCondition(newState);
+      if (winResult) {
+        newState.phase = 'gameOver';
+        newState.winner = winResult.winner;
+        newState.winningMessage = `Player ${winResult.winner} wins!`;
+        setMessage(newState.winningMessage);
+        return newState;
+      }
+      
+      newState.currentPlayer = prev.currentPlayer === 1 ? 2 : 1;
+      newState.lastPlayedMajor = undefined;
+      newState.canCancelWithMagician = false;
+      newState.extraPlaysUsedThisTurn = 0;
+      
+      if (newState.currentPlayer === 2) {
+        newState.lastOpponentPlay = undefined;
+        newState.lastOpponentDraw = undefined;
+      }
+      
+      setMessage(`Player ${newState.currentPlayer}'s turn`);
+      return newState;
+    });
+  }, []);
+
   const handleFoolDiscard = useCallback(() => {
     setGameState(prev => {
       const playerIdx = prev.currentPlayer - 1;
@@ -2080,6 +2133,27 @@ export function TarotGame() {
         return;
       }
 
+      if (gameState.pendingAction?.type === 'wands_subtract') {
+        const wandsPlayer = gameState.pendingAction.wandsSubtractPlayer;
+        if (wandsPlayer === 2) {
+          const cardsInPlay = getAllCardsInPlay(gameState);
+          const opponentCards = cardsInPlay.filter(c => c.player === 1);
+          if (opponentCards.length > 0) {
+            const bestCard = opponentCards.sort((a, b) => b.card.value - a.card.value)[0];
+            handleWandsSubtract(bestCard);
+          } else if (cardsInPlay.length > 0) {
+            const myLowestCard = cardsInPlay.filter(c => c.player === 2).sort((a, b) => a.card.value - b.card.value)[0];
+            if (myLowestCard) {
+              handleWandsSubtract(myLowestCard);
+            } else {
+              handleWandsSubtract(cardsInPlay[0]);
+            }
+          }
+        }
+        setIsAIThinking(false);
+        return;
+      }
+
       if (gameState.pendingAction?.type === 'five_effect_play') {
         const aiHand = gameState.players[1].hand;
         const playableMinorCards = aiHand.filter(c => 
@@ -2248,6 +2322,36 @@ export function TarotGame() {
     aiDecideMagician();
   }, [gameMode, gameState.canCancelWithMagician, gameState.currentPlayer, gameState.lastPlayedMajor, handleCancelWithMagician]);
 
+  useEffect(() => {
+    if (gameMode !== 'ai') return;
+    if (gameState.pendingAction?.type !== 'wands_subtract') return;
+    if (gameState.pendingAction.wandsSubtractPlayer !== 2) return;
+    
+    const aiHandleWands = async () => {
+      setIsAIThinking(true);
+      await new Promise(resolve => setTimeout(resolve, 600));
+      
+      const cardsInPlay = getAllCardsInPlay(gameState);
+      const opponentCards = cardsInPlay.filter(c => c.player === 1);
+      
+      if (opponentCards.length > 0) {
+        const bestCard = opponentCards.sort((a, b) => b.card.value - a.card.value)[0];
+        handleWandsSubtract(bestCard);
+      } else if (cardsInPlay.length > 0) {
+        const myLowestCard = cardsInPlay.filter(c => c.player === 2).sort((a, b) => a.card.value - b.card.value)[0];
+        if (myLowestCard) {
+          handleWandsSubtract(myLowestCard);
+        } else {
+          handleWandsSubtract(cardsInPlay[0]);
+        }
+      }
+      
+      setIsAIThinking(false);
+    };
+    
+    aiHandleWands();
+  }, [gameMode, gameState.pendingAction, gameState, handleWandsSubtract]);
+
   const canPlayCard = (card: TarotCardType) => {
     if (gameState.phase === 'opening') {
       return card.type === 'minor';
@@ -2407,7 +2511,7 @@ export function TarotGame() {
                   <div className="text-xs text-muted-foreground/80 font-normal mt-2 grid grid-cols-2 gap-1">
                     <span>☕ Cups: +1 Draw</span>
                     <span>⚔️ Swords: +1 Play</span>
-                    <span>🪄 Wands: -1 Target/turn</span>
+                    <span>🪄 Wands: -1 Card Value/turn</span>
                     <span>⭐ Pentacles: Free Major</span>
                   </div>
                 </div>
@@ -2451,7 +2555,7 @@ export function TarotGame() {
               const activeBonuses: string[] = [];
               if (bonuses.cups) activeBonuses.push('☕ Cups: +1 Draw');
               if (bonuses.swords) activeBonuses.push('⚔️ Swords: +1 Play');
-              if (bonuses.wands) activeBonuses.push('🪄 Wands: -1 Target');
+              if (bonuses.wands) activeBonuses.push('🪄 Wands: -1 Card');
               if (bonuses.pentacles) activeBonuses.push('⭐ Pentacles: Free Major');
               
               if (activeBonuses.length > 0) {
@@ -2732,6 +2836,45 @@ export function TarotGame() {
             </div>
           </div>
         )}
+
+        {gameState.pendingAction?.type === 'wands_subtract' && (() => {
+          const wandsPlayer = gameState.pendingAction?.wandsSubtractPlayer;
+          const showUI = gameMode !== 'ai' || wandsPlayer === 1;
+          if (!showUI) return null;
+          
+          return (
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mb-6 p-4 rounded-xl border-2 border-accent bg-gradient-to-br from-secondary to-accent/10"
+            >
+              <h3 className="font-display text-lg mb-3 text-center text-foreground flex items-center justify-center gap-2">
+                🪄 Wands Bonus: Player {wandsPlayer} - Pick a card to reduce by 1
+              </h3>
+              <p className="text-sm text-muted-foreground text-center mb-3">
+                The reduced card's value cannot go below 0
+              </p>
+              <div className="flex flex-wrap gap-2 justify-center">
+                {cardsInPlay.map(({ card, suit, player }) => (
+                  <div 
+                    key={card.id}
+                    className="relative"
+                  >
+                    <TarotCard
+                      card={card}
+                      small
+                      onClick={() => handleWandsSubtract({ card, suit, player })}
+                      ruleSet={gameState.ruleSet}
+                    />
+                    <div className="text-[10px] text-center text-muted-foreground mt-1">
+                      P{player}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </motion.div>
+          );
+        })()}
 
         {gameState.pendingAction?.type === 'star_suit' && (gameMode !== 'ai' || gameState.currentPlayer === 1) && (
           <div className="mb-6 p-4 rounded-xl border border-accent bg-accent/10">

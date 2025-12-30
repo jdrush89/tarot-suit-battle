@@ -117,7 +117,14 @@ An advanced ruleset with stronger powers:
 - **The World (XXI)**: ⭐ PERSISTENT - Draw 1 extra card each turn
 
 **Wizard Mode Cost System:**
-To play Major Arcana in Wizard mode, you must discard numeric cards (1-10) totaling the Major's number or more. Aces count as 11 for this cost.
+To play Major Arcana in Wizard mode, you must discard numeric cards (1-10) totaling the Major's number or more. Aces count as 11 for this cost. Major Arcana can also be discarded for their number value.
+
+**Wizard Mode Suit Bonuses:**
+In Wizard mode, whoever is winning each suit gets a special bonus:
+- **Cups**: Draw an extra card each turn
+- **Swords**: Play an extra card each turn
+- **Wands**: At end of turn, pick any card in play to reduce by 1 (min 0)
+- **Pentacles**: Play Major Arcana without discarding cards
 
 ### Pile Protection System
 - Functionality: Mother cards create shields preventing Major Arcana from affecting that pile

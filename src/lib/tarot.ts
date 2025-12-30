@@ -13,6 +13,7 @@ export interface MinorArcanaCard {
   changedSuit?: Suit;
   increasedValue?: number;
   inNonMatchingPile?: boolean;
+  wandsReduction?: number;
 }
 
 export interface MajorArcanaCard {
@@ -54,12 +55,13 @@ export interface PendingAction {
         'tower_double' | 'star_suit' | 'judgment_suit' | 'select_cards_discard' | 'draw_choice' | 'world_pick' | 'wizard_major_cost' |
         'minor_3_move' | 'minor_6_increase' | 'minor_8_increase' | 'lovers_take' | 'chariot_transform' | 
         'emperor_take' | 'devil_double' | 'tower_play_major' | 'star_any_pile' | 'judgment_clear' |
-        'death_discard_major' | 'temperance_swap' | 'five_effect_play';
+        'death_discard_major' | 'temperance_swap' | 'five_effect_play' | 'wands_subtract';
   card?: TarotCard;
   strengthPlaysRemaining?: number;
   cardToModify?: MinorArcanaCard;
   majorCardToPlay?: MajorArcanaCard;
   minorCardToPlay?: MinorArcanaCard;
+  wandsSubtractPlayer?: 1 | 2;
 }
 
 export interface GameLogEntry {
@@ -322,6 +324,10 @@ export function calculateCardValue(card: MinorArcanaCard, pileCards: MinorArcana
   
   if (card.increasedValue) {
     baseValue += card.increasedValue;
+  }
+  
+  if (card.wandsReduction) {
+    baseValue = Math.max(0, baseValue - card.wandsReduction);
   }
   
   if (card.halved) {
@@ -592,8 +598,12 @@ export function canPlayMajorFree(state: GameState, player: 1 | 2): boolean {
 }
 
 export function getWandsTargetModifier(state: GameState, player: 1 | 2): number {
-  const bonuses = getWizardSuitBonuses(state, player);
-  return bonuses.wands ? 1 : 0;
+  return 0;
+}
+
+export function getWandsSubtractPlayer(state: GameState): 1 | 2 | null {
+  if (state.ruleSet !== 'wizard') return null;
+  return getSuitLeader(state, 'Wands');
 }
 
 export function getAceWizardValue(): number {
