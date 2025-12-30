@@ -1003,9 +1003,9 @@ export function TarotGame() {
       
       case 12: {
         const opponentHand = [...newState.players[opponentIdx].hand];
-        if (opponentHand.length >= 2) {
+        if (opponentHand.length >= 3) {
           const shuffled = shuffle(opponentHand);
-          const discarded = shuffled.slice(0, 2);
+          const discarded = shuffled.slice(0, 3);
           const remaining = opponentHand.filter(c => !discarded.some(d => d.id === c.id));
           
           newState.discard = [...newState.discard, ...discarded];
@@ -1013,7 +1013,7 @@ export function TarotGame() {
             ...newState.players[opponentIdx],
             hand: remaining,
           };
-          setMessage(`The Hanged Man: Discarded 2 random cards from opponent`);
+          setMessage(`The Hanged Man: Discarded 3 random cards from opponent`);
         } else {
           newState.discard = [...newState.discard, ...opponentHand];
           newState.players[opponentIdx] = {
