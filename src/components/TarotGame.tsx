@@ -798,7 +798,7 @@ export function TarotGame() {
       
       case 1: {
         setMessage('The Magician can only cancel other Major Arcana');
-        return endTurnWithDraw(newState);
+        return checkExtraPlaysOrDraw(newState);
       }
       
       case 2: {
@@ -827,7 +827,7 @@ export function TarotGame() {
           hand: [...newState.players[playerIdx].hand, ...drawResult.cards],
         };
         setMessage(`The Empress: Drew ${drawCount} cards`);
-        return endTurnWithDraw(newState);
+        return checkExtraPlaysOrDraw(newState);
       }
       
       case 4: {
@@ -867,7 +867,7 @@ export function TarotGame() {
         } else {
           setMessage(`The Lovers: Viewing opponent's hand`);
           setShowOpponentHand(true);
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         }
       }
       
@@ -892,7 +892,7 @@ export function TarotGame() {
             hand: transformedHand,
           };
           setMessage('The Chariot: All cards in hand are now 7s!');
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         } else {
           const opponentHandSize = state.players[opponentIdx].hand.length;
           const myHandSize = newState.players[playerIdx].hand.length;
@@ -905,7 +905,7 @@ export function TarotGame() {
             hand: [...newState.players[playerIdx].hand, ...drawResult.cards],
           };
           setMessage(`The Chariot: Drew ${drawResult.cards.length} cards`);
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         }
       }
       
@@ -918,11 +918,11 @@ export function TarotGame() {
       case 9: {
         if (isWizard) {
           setMessage('The Hermit: Match a card number in another pile to draw 2');
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         } else {
           newState.hermitTurnsRemaining = 4;
           setMessage('The Hermit: Major Arcana blocked for 2 turns');
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         }
       }
       
@@ -946,11 +946,11 @@ export function TarotGame() {
             }
           }
           setMessage(`Wheel of Fortune: Played ${cardsToPlay.length} cards from deck`);
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         } else {
           if (newState.deck.length === 0) {
             setMessage('Wheel of Fortune: Deck is empty');
-            return endTurnWithDraw(newState);
+            return checkExtraPlaysOrDraw(newState);
           }
           const bottomCard = newState.deck[0];
           newState.deck = newState.deck.slice(1);
@@ -965,7 +965,7 @@ export function TarotGame() {
             };
             setMessage(`Wheel of Fortune: Added ${getCardDisplayName(bottomCard)} to hand`);
           }
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         }
       }
       
@@ -981,7 +981,7 @@ export function TarotGame() {
             };
           }
           setMessage('Justice: Opponent discards down to 3 cards');
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         } else {
           newState.players = [...newState.players] as [typeof newState.players[0], typeof newState.players[1]];
           
@@ -997,7 +997,7 @@ export function TarotGame() {
             }
           }
           setMessage('Justice: Both players discard down to 3 cards');
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         }
       }
       
@@ -1022,7 +1022,7 @@ export function TarotGame() {
           };
           setMessage('The Hanged Man: Discarded all opponent cards');
         }
-        return endTurnWithDraw(newState);
+        return checkExtraPlaysOrDraw(newState);
       }
       
       case 13: {
@@ -1070,7 +1070,7 @@ export function TarotGame() {
           const cardsInPlay = getAllCardsInPlay(newState);
           if (cardsInPlay.length === 0) {
             setMessage('The Devil: No cards in play to double');
-            return endTurnWithDraw(newState);
+            return checkExtraPlaysOrDraw(newState);
           }
           setMessage('The Devil: Choose a card to double its value');
           newState.pendingAction = { type: 'devil_double' };
@@ -1086,19 +1086,19 @@ export function TarotGame() {
             hand: tempHand,
           };
           setMessage('The Devil: Hands swapped!');
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         }
       }
       
       case 16: {
         if (isWizard) {
           setMessage('The Tower: Now active - play Major Arcana to any pile for half value');
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         } else {
           const cardsInPlay = getAllCardsInPlay(newState);
           if (cardsInPlay.length === 0) {
             setMessage('The Tower: No cards in play to double');
-            return endTurnWithDraw(newState);
+            return checkExtraPlaysOrDraw(newState);
           }
           setMessage('The Tower: Choose a card to double its value');
           newState.pendingAction = { type: 'tower_double' };
@@ -1109,12 +1109,12 @@ export function TarotGame() {
       case 17: {
         if (isWizard) {
           setMessage('The Star: Now active - play minor cards to any pile for half value');
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         } else {
           const minorCards = newState.players[playerIdx].hand.filter(isMinorArcana);
           if (minorCards.length === 0) {
             setMessage('The Star: No minor arcana cards to modify');
-            return endTurnWithDraw(newState);
+            return checkExtraPlaysOrDraw(newState);
           }
           setMessage('The Star: Choose a card, then a new suit');
           newState.pendingAction = { type: 'star_suit' };
@@ -1125,7 +1125,7 @@ export function TarotGame() {
       case 18: {
         if (isWizard) {
           setMessage('The Moon: Now active - draw a card when you discard');
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         } else {
           newState.targetToWin = Math.max(1, newState.targetToWin - 1);
           setMessage(`The Moon: Target is now ${newState.targetToWin}`);
@@ -1138,18 +1138,18 @@ export function TarotGame() {
             setMessage(newState.winningMessage);
             return newState;
           }
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         }
       }
       
       case 19: {
         if (isWizard) {
           setMessage('The Sun: Now active - play an extra card each turn');
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         } else {
           newState.targetToWin = newState.targetToWin + 1;
           setMessage(`The Sun: Target is now ${newState.targetToWin}`);
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         }
       }
       
@@ -1162,11 +1162,11 @@ export function TarotGame() {
       case 21: {
         if (isWizard) {
           setMessage('The World: Now active - draw 1 extra card each turn');
-          return endTurnWithDraw(newState);
+          return checkExtraPlaysOrDraw(newState);
         } else {
           if (newState.discard.length === 0) {
             setMessage('The World: Discard pile is empty');
-            return endTurnWithDraw(newState);
+            return checkExtraPlaysOrDraw(newState);
           }
           setMessage('The World: Choose a card from the discard pile');
           newState.pendingAction = { type: 'world_pick' };
@@ -1175,9 +1175,9 @@ export function TarotGame() {
       }
       
       default:
-        return endTurnWithDraw(newState);
+        return checkExtraPlaysOrDraw(newState);
     }
-  }, [endTurnWithDraw, playMinorCard]);
+  }, [endTurnWithDraw, playMinorCard, checkExtraPlaysOrDraw]);
 
   const handlePlayCard = useCallback((card: TarotCardType) => {
     if (gameState.pendingAction?.type === 'strength_play') {
@@ -1217,10 +1217,10 @@ export function TarotGame() {
           return;
         }
         setGameState(prev => {
-          let newState = handleMajorArcana(card, { ...prev, pendingAction: undefined });
           const remaining = (prev.pendingAction?.strengthPlaysRemaining || 1) - 1;
+          let newState = handleMajorArcana(card, { ...prev, pendingAction: undefined });
           
-          if (remaining > 0 && !newState.pendingAction) {
+          if (remaining > 0 && !newState.pendingAction && newState.phase !== 'gameOver') {
             newState.pendingAction = { type: 'strength_play', strengthPlaysRemaining: remaining };
             setMessage(`Strength: Play ${remaining} more card(s)`);
           }
@@ -1503,11 +1503,18 @@ export function TarotGame() {
           return prev;
       }
       
-      newState = endTurnWithDraw(newState);
-      setMessage(`Player ${newState.currentPlayer}'s turn`);
-      return newState;
+      const winResult = checkWinCondition(newState);
+      if (winResult) {
+        newState.phase = 'gameOver';
+        newState.winner = winResult.winner;
+        newState.winningMessage = `Player ${winResult.winner} wins!`;
+        setMessage(newState.winningMessage);
+        return newState;
+      }
+      
+      return checkExtraPlaysOrDraw(newState);
     });
-  }, [endTurnWithDraw, checkExtraPlaysOrDraw]);
+  }, [checkExtraPlaysOrDraw]);
 
   const handleCardInPlaySelection = useCallback((cardInfo: { card: MinorArcanaCard; suit: Suit; player: 1 | 2 }) => {
     setGameState(prev => {
@@ -1541,9 +1548,7 @@ export function TarotGame() {
             return newState;
           }
           
-          newState = endTurnWithDraw(newState);
-          setMessage(`Player ${newState.currentPlayer}'s turn`);
-          return newState;
+          return checkExtraPlaysOrDraw(newState);
         }
         
         case 'death_discard': {
@@ -1576,9 +1581,7 @@ export function TarotGame() {
             return newState;
           }
           
-          newState = endTurnWithDraw(newState);
-          setMessage(`Player ${newState.currentPlayer}'s turn`);
-          return newState;
+          return checkExtraPlaysOrDraw(newState);
         }
         
         case 'tower_double': {
@@ -1606,9 +1609,7 @@ export function TarotGame() {
             return newState;
           }
           
-          newState = endTurnWithDraw(newState);
-          setMessage(`Player ${newState.currentPlayer}'s turn`);
-          return newState;
+          return checkExtraPlaysOrDraw(newState);
         }
         
         case 'temperance_take': {
@@ -1639,9 +1640,7 @@ export function TarotGame() {
             return newState;
           }
           
-          newState = endTurnWithDraw(newState);
-          setMessage(`Player ${newState.currentPlayer}'s turn`);
-          return newState;
+          return checkExtraPlaysOrDraw(newState);
         }
         
         case 'emperor_take': {
@@ -1672,9 +1671,7 @@ export function TarotGame() {
             return newState;
           }
           
-          newState = endTurnWithDraw(newState);
-          setMessage(`Player ${newState.currentPlayer}'s turn`);
-          return newState;
+          return checkExtraPlaysOrDraw(newState);
         }
         
         case 'devil_double': {
@@ -1697,9 +1694,7 @@ export function TarotGame() {
             return newState;
           }
           
-          newState = endTurnWithDraw(newState);
-          setMessage(`Player ${newState.currentPlayer}'s turn`);
-          return newState;
+          return checkExtraPlaysOrDraw(newState);
         }
         
         case 'minor_3_move': {
@@ -1758,7 +1753,7 @@ export function TarotGame() {
           return prev;
       }
     });
-  }, [endTurnWithDraw, checkExtraPlaysOrDraw]);
+  }, [checkExtraPlaysOrDraw]);
 
   const handleWandsSubtract = useCallback((cardInfo: { card: MinorArcanaCard; suit: Suit; player: 1 | 2 }) => {
     setGameState(prev => {
@@ -1839,11 +1834,9 @@ export function TarotGame() {
       setSelectedForDiscard(new Set());
       setMessage(`Discarded ${discardCount}, drew ${drawResult.cards.length}`);
       
-      newState = endTurnWithDraw(newState);
-      setMessage(`Player ${newState.currentPlayer}'s turn`);
-      return newState;
+      return checkExtraPlaysOrDraw(newState);
     });
-  }, [selectedForDiscard, endTurnWithDraw]);
+  }, [selectedForDiscard, checkExtraPlaysOrDraw]);
 
   const handleLoversTake = useCallback((card: TarotCardType) => {
     setGameState(prev => {
@@ -1874,11 +1867,9 @@ export function TarotGame() {
       }];
       
       setShowOpponentHand(false);
-      newState = endTurnWithDraw(newState);
-      setMessage(`Player ${newState.currentPlayer}'s turn`);
-      return newState;
+      return checkExtraPlaysOrDraw(newState);
     });
-  }, [endTurnWithDraw]);
+  }, [checkExtraPlaysOrDraw]);
 
   const handleMinor6Increase = useCallback((card: TarotCardType) => {
     if (!isMinorArcana(card)) return;
@@ -1951,11 +1942,9 @@ export function TarotGame() {
         return newState;
       }
       
-      newState = endTurnWithDraw(newState);
-      setMessage(`Player ${newState.currentPlayer}'s turn`);
-      return newState;
+      return checkExtraPlaysOrDraw(newState);
     });
-  }, [endTurnWithDraw]);
+  }, [checkExtraPlaysOrDraw]);
 
   const handleWizardCostConfirm = useCallback(() => {
     setGameState(prev => {
@@ -2044,11 +2033,9 @@ export function TarotGame() {
       
       setMessage(`The World: Drew ${getCardDisplayName(card)} from discard`);
       
-      newState = endTurnWithDraw(newState);
-      setMessage(`Player ${newState.currentPlayer}'s turn`);
-      return newState;
+      return checkExtraPlaysOrDraw(newState);
     });
-  }, [endTurnWithDraw]);
+  }, [checkExtraPlaysOrDraw]);
 
   const handleStarSuitChange = useCallback((cardId: string, newSuit: Suit) => {
     setGameState(prev => {
@@ -2100,11 +2087,9 @@ export function TarotGame() {
       };
       
       setMessage('The Magician cancelled the effect!');
-      newState = endTurnWithDraw(newState);
-      setMessage(`Player ${newState.currentPlayer}'s turn`);
-      return newState;
+      return checkExtraPlaysOrDraw(newState);
     });
-  }, [endTurnWithDraw]);
+  }, [checkExtraPlaysOrDraw]);
 
   const handleNewGame = useCallback((ruleSet: RuleSet = gameState.ruleSet) => {
     setGameState(createInitialState(ruleSet));
