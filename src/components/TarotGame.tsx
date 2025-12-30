@@ -357,6 +357,31 @@ export function TarotGame() {
   const handleOpeningCardSelect = useCallback((card: TarotCardType) => {
     if (card.type !== 'minor') return;
     
+    const minorCard = card as MinorArcanaCard;
+    
+    if (minorCard.rank === 'Daughter' && !minorCard.daughterChoice) {
+      setGameState(prev => {
+        const playerKey = prev.currentPlayer === 1 ? 'player1' : 'player2';
+        const playerIdx = prev.currentPlayer - 1;
+        
+        const newState = { ...prev };
+        newState.players = [...prev.players] as [typeof prev.players[0], typeof prev.players[1]];
+        newState.players[playerIdx] = {
+          ...prev.players[playerIdx],
+          hand: prev.players[playerIdx].hand.filter(c => c.id !== card.id),
+        };
+        
+        newState.pendingAction = { 
+          type: 'opening_daughter_choice', 
+          card: minorCard,
+          openingPlayerKey: playerKey
+        };
+        setMessage('Daughter: Choose value 1 or 10');
+        return newState;
+      });
+      return;
+    }
+    
     setGameState(prev => {
       const newState = { ...prev };
       const playerKey = prev.currentPlayer === 1 ? 'player1' : 'player2';
@@ -1264,6 +1289,87 @@ export function TarotGame() {
 
   const handleDaughterChoice = useCallback((choice: 1 | 10) => {
     setGameState(prev => {
+      if (prev.pendingAction?.type === 'opening_daughter_choice' && prev.pendingAction.card?.type === 'minor') {
+        const cardWithChoice: MinorArcanaCard = { 
+          ...prev.pendingAction.card, 
+          daughterChoice: choice,
+          value: choice
+        };
+        const playerKey = prev.pendingAction.openingPlayerKey || (prev.currentPlayer === 1 ? 'player1' : 'player2');
+        
+        let newState: GameState = { ...prev, pendingAction: undefined };
+        
+        newState.openingCards = {
+          ...newState.openingCards,
+          [playerKey]: cardWithChoice,
+        };
+        
+        if (prev.currentPlayer === 1) {
+          newState.currentPlayer = 2;
+          setMessage('Player 2: Select a suit card for the opening round');
+          return newState;
+        } else {
+          const p1Card = newState.openingCards.player1;
+          const p2Card = newState.openingCards.player2;
+          
+          let firstPlayer: 1 | 2 = 1;
+          
+          if (p1Card && p2Card && p1Card.type === 'minor' && p2Card.type === 'minor') {
+            const p1Value = p1Card.rank === 'Daughter' ? (p1Card.daughterChoice || 1) : p1Card.value;
+            const p2Value = p2Card.rank === 'Daughter' ? (p2Card.daughterChoice || 1) : p2Card.value;
+            firstPlayer = p1Value >= p2Value ? 1 : 2;
+            setMessage(`${firstPlayer === 1 ? 'Player 1' : 'Player 2'} goes first!`);
+          } else if (!p1Card) {
+            firstPlayer = 1;
+            setMessage('Player 1 goes first (no suit card)');
+          } else if (!p2Card) {
+            firstPlayer = 2;
+            setMessage('Player 2 goes first (no suit card)');
+          }
+          
+          if (p1Card && p1Card.type === 'minor') {
+            newState.piles = { ...newState.piles };
+            const suit = getEffectiveSuit(p1Card);
+            newState.piles[suit] = {
+              ...newState.piles[suit],
+              player1: [...newState.piles[suit].player1, p1Card],
+            };
+          }
+          if (p2Card && p2Card.type === 'minor') {
+            newState.piles = { ...newState.piles };
+            const suit = getEffectiveSuit(p2Card);
+            newState.piles[suit] = {
+              ...newState.piles[suit],
+              player2: [...newState.piles[suit].player2, p2Card],
+            };
+          }
+          
+          const draw1 = drawCard(newState);
+          if (draw1.card) {
+            newState.deck = draw1.newState.deck;
+            newState.discard = draw1.newState.discard;
+            newState.players[0] = {
+              ...newState.players[0],
+              hand: [...newState.players[0].hand, draw1.card],
+            };
+          }
+          
+          const draw2 = drawCard(newState);
+          if (draw2.card) {
+            newState.deck = draw2.newState.deck;
+            newState.discard = draw2.newState.discard;
+            newState.players[1] = {
+              ...newState.players[1],
+              hand: [...newState.players[1].hand, draw2.card],
+            };
+          }
+          
+          newState.currentPlayer = firstPlayer;
+          newState.phase = 'playing';
+          return newState;
+        }
+      }
+      
       if (!prev.pendingAction?.card || prev.pendingAction.card.type !== 'minor') return prev;
       
       const cardToUpdate = prev.pendingAction.card;
@@ -2046,7 +2152,8 @@ export function TarotGame() {
         return;
       }
 
-      if (gameState.pendingAction?.type === 'daughter_choice') {
+      if (gameState.pendingAction?.type === 'daughter_choice' || 
+          gameState.pendingAction?.type === 'opening_daughter_choice') {
         const choice = getAIDaughterChoice(gameState);
         handleDaughterChoice(choice);
         setIsAIThinking(false);
@@ -3246,7 +3353,7 @@ export function TarotGame() {
           </div>
         </div>
 
-        {gameState.pendingAction?.type === 'daughter_choice' && (gameMode !== 'ai' || gameState.currentPlayer === 1) && (
+        {(gameState.pendingAction?.type === 'daughter_choice' || gameState.pendingAction?.type === 'opening_daughter_choice') && (gameMode !== 'ai' || gameState.currentPlayer === 1) && (
           <Dialog open={true} onOpenChange={() => {}}>
             <DialogContent className="[&>button]:hidden" onPointerDownOutside={(e) => e.preventDefault()} onEscapeKeyDown={(e) => e.preventDefault()}>
               <DialogHeader>

@@ -55,13 +55,14 @@ export interface PendingAction {
         'tower_double' | 'star_suit' | 'judgment_suit' | 'select_cards_discard' | 'draw_choice' | 'world_pick' | 'wizard_major_cost' |
         'minor_3_move' | 'minor_6_increase' | 'minor_8_increase' | 'lovers_take' | 'chariot_transform' | 
         'emperor_take' | 'devil_double' | 'tower_play_major' | 'star_any_pile' | 'judgment_clear' |
-        'death_discard_major' | 'temperance_swap' | 'five_effect_play' | 'wands_subtract';
+        'death_discard_major' | 'temperance_swap' | 'five_effect_play' | 'wands_subtract' | 'opening_daughter_choice';
   card?: TarotCard;
   strengthPlaysRemaining?: number;
   cardToModify?: MinorArcanaCard;
   majorCardToPlay?: MajorArcanaCard;
   minorCardToPlay?: MinorArcanaCard;
   wandsSubtractPlayer?: 1 | 2;
+  openingPlayerKey?: 'player1' | 'player2';
 }
 
 export interface GameLogEntry {
