@@ -101,9 +101,9 @@ export function SuitPile({ suit, player1Cards, player2Cards, gameState, targetTo
       
       <div className="flex gap-4 mt-2">
         <div className="flex flex-col items-center gap-1">
-          <div className="flex -space-x-8 min-h-[80px] items-end">
+          <div className="flex -space-x-8 min-h-[96px] items-end">
             {player1Cards.length === 0 ? (
-              <div className="h-20 w-14 rounded-lg border border-dashed border-border/50" />
+              <div className="h-24 w-16 rounded-lg border border-dashed border-border/50" />
             ) : (
               player1Cards.slice(-3).map((card, i) => (
                 <div key={card.id} style={{ zIndex: i }}>
@@ -116,9 +116,9 @@ export function SuitPile({ suit, player1Cards, player2Cards, gameState, targetTo
         </div>
         
         <div className="flex flex-col items-center gap-1">
-          <div className="flex -space-x-8 min-h-[80px] items-end">
+          <div className="flex -space-x-8 min-h-[96px] items-end">
             {player2Cards.length === 0 ? (
-              <div className="h-20 w-14 rounded-lg border border-dashed border-border/50" />
+              <div className="h-24 w-16 rounded-lg border border-dashed border-border/50" />
             ) : (
               player2Cards.slice(-3).map((card, i) => (
                 <div key={card.id} style={{ zIndex: i }}>
