@@ -555,8 +555,9 @@ export function hasPersistentMajor(state: GameState, player: 1 | 2, majorNumber:
 export function getSuitLeader(state: GameState, suit: Suit): 1 | 2 | null {
   const p1Score = calculatePileScore(state.piles[suit].player1);
   const p2Score = calculatePileScore(state.piles[suit].player2);
-  if (p1Score > p2Score) return 1;
-  if (p2Score > p1Score) return 2;
+  const minThreshold = 21;
+  if (p1Score > p2Score && p1Score >= minThreshold) return 1;
+  if (p2Score > p1Score && p2Score >= minThreshold) return 2;
   return null;
 }
 

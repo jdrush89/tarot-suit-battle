@@ -56,7 +56,9 @@ export function SuitPile({ suit, player1Cards, player2Cards, gameState, targetTo
           'text-[10px] px-2 py-0.5 rounded-full',
           suitLeader ? 'bg-accent/30 text-accent-foreground' : 'bg-muted/50 text-muted-foreground'
         )}>
-          {suitLeader ? `P${suitLeader}: ${bonus}` : bonus}
+          {suitLeader 
+            ? `P${suitLeader}: ${bonus}` 
+            : `${bonus} (need 21+)`}
         </div>
       )}
       
