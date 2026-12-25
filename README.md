@@ -1,23 +1,24 @@
-# ✨ Welcome to Your Spark Template!
-You've just launched your brand-new Spark Template Codespace — everything’s fired up and ready for you to explore, build, and create with Spark!
+# Tarot Duel
 
-This template is your blank canvas. It comes with a minimal setup to help you get started quickly with Spark development.
+A browser-based tarot card game for two local players or one player against the computer.
 
-🚀 What's Inside?
-- A clean, minimal Spark environment
-- Pre-configured for local development
-- Ready to scale with your ideas
-  
-🧠 What Can You Do?
+## Run locally
 
-Right now, this is just a starting point — the perfect place to begin building and testing your Spark applications.
+Use Node.js 24 and npm:
 
-🧹 Just Exploring?
-No problem! If you were just checking things out and don’t need to keep this code:
+```sh
+npm ci
+npm run dev
+```
 
-- Simply delete your Spark.
-- Everything will be cleaned up — no traces left behind.
+To preview the production build, run `npm run build` followed by `npm run preview`.
 
-📄 License For Spark Template Resources 
+## Deploy to GitHub Pages
 
-The Spark Template files and resources from GitHub are licensed under the terms of the MIT license, Copyright GitHub, Inc.
+In **Settings > Pages**, set the publishing source to **GitHub Actions**. The **Deploy to GitHub Pages** workflow publishes `dist/` on pushes to `main`. For the first deployment, you can also run the workflow manually from the **Actions** tab on `main`.
+
+On GitHub Free, Pages requires a public repository. To keep this repository private, use a plan that supports Pages from private repositories. The game itself is a static site and does not require a backend.
+
+## License
+
+[MIT](LICENSE)
